@@ -11,6 +11,7 @@ import {
   validatePicks,
 } from "../api/checkout";
 import { errorMessage } from "../api/errors";
+import { formatUsd, parsePrice } from "../api/price";
 import { Deck, DeckCardOwnership, DeckOwnership } from "../api/types";
 import AppLayout from "../components/AppLayout";
 
@@ -211,14 +212,16 @@ function ChooseCard({ card, picks, onChange }: {
         </span>
       </h3>
       <div className="item-list">
-        {copies.map((c) => (
+        {copies.map((c) => {
+          const unitPrice = parsePrice(c.unitPriceUsd);
+          return (
           <div key={c.collectionCardId} className="item-row">
             {c.imageUri && <img src={c.imageUri} alt="" className="card-thumb" />}
             <span className="item-info">
               <span className="item-name">{c.collectionName}</span>
               <span className="item-meta">
                 {describePrinting(c)} · {c.free ?? 0} free
-                {c.unitPriceUsd && <> · ${c.unitPriceUsd}</>}
+                {unitPrice !== null && <> · {formatUsd(unitPrice)}</>}
               </span>
             </span>
             <input
@@ -231,7 +234,8 @@ function ChooseCard({ card, picks, onChange }: {
               style={{ width: 64 }}
             />
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
