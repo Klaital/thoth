@@ -46,13 +46,25 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
   const [submitting, setSubmitting] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
 
-  // The search box is (re)mounted on first render, after a card is added and
-  // after "Change"; put the cursor in it each time so the next card can be
-  // typed straight away.
+  // Keep the cursor where the next keystroke goes: the search box on first
+  // render, after a card is added and after "Change"; the quantity once a card
+  // is picked, so Enter adds it.
   useEffect(() => {
-    if (!selected) searchRef.current?.focus();
+    if (selected) {
+      quantityRef.current?.focus();
+      quantityRef.current?.select();
+    } else {
+      searchRef.current?.focus();
+    }
   }, [selected]);
+
+  function selectCard(card: ScryfallCard) {
+    setSelected(card);
+    setFoil(defaultFoilTreatment(card));
+    setLastAdded(null);
+  }
 
   async function handleSearch() {
     // Names need two characters; a collector number can be a single digit.
@@ -66,7 +78,10 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
       if (setCode.trim()) params.set("setCode", setCode.trim().toLowerCase());
       const resp = await apiFetch(`/v1/scryfall/search?${params}`);
       const data = await resp.json();
-      setResults(data.cards ?? []);
+      const cards: ScryfallCard[] = data.cards ?? [];
+      setResults(cards);
+      // Only one match: skip the pick list. "Change" goes back to it.
+      if (cards.length === 1) selectCard(cards[0]);
     } finally {
       setSearching(false);
     }
@@ -156,7 +171,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
                   key={card.id}
                   type="button"
                   className="type-option"
-                  onClick={() => { setSelected(card); setFoil(defaultFoilTreatment(card)); setLastAdded(null); }}
+                  onClick={() => selectCard(card)}
                   style={{ display: "flex", alignItems: "center", gap: 12 }}
                 >
                   {card.imageUri && (
@@ -238,6 +253,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
             <label htmlFor="quantity">Quantity</label>
             <input
               id="quantity"
+              ref={quantityRef}
               type="number"
               min={1}
               value={quantity}

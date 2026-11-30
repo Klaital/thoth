@@ -77,7 +77,10 @@ test("unavailable finishes show no price", async () => {
   vi.stubGlobal("fetch", vi.fn(async () =>
     Response.json({ cards: [{ ...bolt, foil: false }] })));
   render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
-  await searchAndPick("Lightning Bolt");
+  // The only match, so it's selected without picking.
+  fireEvent.change(searchBox(), { target: { value: "bolt" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByRole("button", { name: "Add to collection" });
 
   expect(screen.getByRole("button", { name: "Foil" })).toHaveProperty("disabled", true);
 });
@@ -96,4 +99,33 @@ test("a single-digit collector number can be searched; a single letter can't", a
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   await screen.findByRole("button", { name: /Lightning Bolt/ });
   expect(searches().map(([url]) => url)).toEqual(["/v1/scryfall/search?query=7&setCode=m10"]);
+});
+
+test("a search with a single match goes straight to the add form", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ cards: [bolt] })));
+  render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
+
+  fireEvent.change(searchBox(), { target: { value: "146" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+  // No pick list: the selected card and the add form are shown, with the
+  // cursor in Quantity so Enter adds the card.
+  expect(await screen.findByRole("button", { name: "Add to collection" })).toBeTruthy();
+  expect(screen.getByText("Lightning Bolt")).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText("Quantity"));
+
+  // Change goes back to the search, which still lists the match.
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
+  expect(screen.getByRole("button", { name: /Lightning Bolt/ })).toBeTruthy();
+  expect(document.activeElement).toBe(searchBox());
+});
+
+test("several matches still show the pick list", async () => {
+  render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
+
+  fireEvent.change(searchBox(), { target: { value: "bolt" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+  expect(await screen.findByRole("button", { name: /Shock/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Add to collection" })).toBeNull();
 });
