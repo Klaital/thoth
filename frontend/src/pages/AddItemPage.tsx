@@ -16,6 +16,7 @@ import AddSealedItemForm from "../components/AddSealedItemForm";
 import BulkImportForm from "../components/BulkImportForm";
 import AddBookDvdItemForm from "../components/AddBookDvdItemForm";
 import { MOXFIELD_LINE, isBoardHeader } from "../api/deckText";
+import { formatUsd, unitPriceUsd } from "../api/price";
 
 type AnyItem = CardItem | SealedItem | BookDvdItem;
 
@@ -66,6 +67,22 @@ function itemLabel(item: AnyItem, type: Collection["type"]): string {
     return base || "Sealed item";
   }
   return (item as BookDvdItem).title;
+}
+
+// Quantity and, for cards, unit price on the right of a recent row. Card rows
+// always show the quantity; other item types only when it's more than one.
+function RecentAmount({ quantity, item, type }: { quantity: number; item?: AnyItem; type: Collection["type"] }) {
+  if (type !== "COLLECTION_TYPE_MTG_CARDS") {
+    return quantity > 1 ? <span className="recent-qty">×{quantity}</span> : null;
+  }
+  const card = item as CardItem | undefined;
+  const unit = card ? unitPriceUsd(card.pricesJson, card.foilTreatment) : null;
+  return (
+    <span className="recent-amount">
+      <span className="recent-qty">×{quantity}</span>
+      {unit !== null && <span className="recent-price" title="Price per card">{formatUsd(unit)} ea</span>}
+    </span>
+  );
 }
 
 export default function AddItemPage() {
@@ -217,13 +234,13 @@ export default function AddItemPage() {
                       {e.error && <span className="recent-error">{e.error}</span>}
                       {e.warning && <span className="recent-warning">{e.warning}</span>}
                     </div>
-                    {e.quantity > 1 && <span className="recent-qty">×{e.quantity}</span>}
+                    <RecentAmount quantity={e.quantity} item={e.item as AnyItem | undefined} type={collection.type} />
                   </li>
                 ))}
                 {olderItems.map((item) => (
                   <li key={item.id} className="recent-row">
                     {itemLabel(item, collection.type)}
-                    {item.quantity > 1 && <span className="recent-qty">×{item.quantity}</span>}
+                    <RecentAmount quantity={item.quantity} item={item} type={collection.type} />
                   </li>
                 ))}
               </ol>

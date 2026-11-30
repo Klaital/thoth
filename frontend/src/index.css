@@ -481,6 +481,26 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   flex-shrink: 0;
   font-size: 12px;
 }
+.recent-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.recent-price {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.type-option .finish-label,
+.type-option .finish-price {
+  display: block;
+}
+.type-option .finish-price {
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 2px;
+}
 .recent-row.pending {
   opacity: 0.45;
 }

@@ -8,6 +8,7 @@ const token = `x.${btoa(JSON.stringify({ uid: 1 }))}.x`;
 const bolt = {
   id: "abc", name: "Lightning Bolt", setCode: "m10", collectorNumber: "146",
   imageUri: "", foil: true, nonfoil: true,
+  pricesJson: JSON.stringify({ usd: "1.50", usd_foil: "4.25", usd_etched: null }),
 };
 const shock = { ...bolt, id: "def", name: "Shock", collectorNumber: "155" };
 
@@ -60,4 +61,23 @@ test("focus returns to the card name box after Change", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Change" }));
 
   expect(document.activeElement).toBe(searchBox());
+});
+
+test("each finish shows its current price", async () => {
+  render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
+  await searchAndPick("Lightning Bolt");
+
+  expect(screen.getByRole("button", { name: "Non-foil $1.50" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Foil $4.25" })).toBeTruthy();
+  // No etched price in Scryfall's data.
+  expect(screen.getByRole("button", { name: "Etched —" })).toBeTruthy();
+});
+
+test("unavailable finishes show no price", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    Response.json({ cards: [{ ...bolt, foil: false }] })));
+  render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
+  await searchAndPick("Lightning Bolt");
+
+  expect(screen.getByRole("button", { name: "Foil" })).toHaveProperty("disabled", true);
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/auth";
-import { LANGUAGE_OPTIONS } from "../api/types";
+import { formatUsd, unitPriceUsd } from "../api/price";
+import { FoilTreatment, LANGUAGE_OPTIONS } from "../api/types";
 
 interface Props {
   collectionId: number;
@@ -14,11 +15,12 @@ interface ScryfallCard {
   setCode: string;
   collectorNumber: string;
   imageUri: string;
+  pricesJson?: string;
   foil: boolean;
   nonfoil: boolean;
 }
 
-const FOIL_OPTIONS = [
+const FOIL_OPTIONS: { value: FoilTreatment; label: string; available: (c: ScryfallCard) => boolean }[] = [
   { value: "FOIL_TREATMENT_NONFOIL", label: "Non-foil", available: (c: ScryfallCard) => c.nonfoil },
   { value: "FOIL_TREATMENT_FOIL",    label: "Foil",     available: (c: ScryfallCard) => c.foil },
   { value: "FOIL_TREATMENT_ETCHED",  label: "Etched",   available: (c: ScryfallCard) => c.foil },
@@ -199,6 +201,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
               <div style={{ display: "flex", gap: 8 }}>
                 {FOIL_OPTIONS.map((o) => {
                   const enabled = selected ? o.available(selected) : true;
+                  const price = unitPriceUsd(selected.pricesJson, o.value);
                   return (
                     <button
                       key={o.value}
@@ -208,7 +211,11 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
                       disabled={!enabled}
                       style={{ flex: 1 }}
                     >
-                      {o.label}
+                      <span className="finish-label">{o.label}</span>
+                      {enabled && " "}
+                      {enabled && (
+                        <span className="finish-price">{price !== null ? formatUsd(price) : "—"}</span>
+                      )}
                     </button>
                   );
                 })}
