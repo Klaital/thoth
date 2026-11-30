@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/auth";
 import { LANGUAGE_OPTIONS } from "../api/types";
 
@@ -43,6 +43,14 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // The search box is (re)mounted on first render, after a card is added and
+  // after "Change"; put the cursor in it each time so the next card can be
+  // typed straight away.
+  useEffect(() => {
+    if (!selected) searchRef.current?.focus();
+  }, [selected]);
 
   async function handleSearch() {
     if (query.trim().length < 2) return;
@@ -124,6 +132,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
               <div style={{ display: "flex", gap: 8 }}>
                 <input
                   id="card-search"
+                  ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSearch())}
