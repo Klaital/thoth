@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { apiFetch, parseUserId } from "../api/auth";
 import { errorMessage } from "../api/errors";
 import { formatUsd, unitPriceUsd } from "../api/price";
+import { changeItemQuantity, CollectionItem } from "../api/quantity";
 import {
   Collection,
   COLLECTION_TYPE_LABELS,
@@ -135,44 +136,15 @@ export default function CollectionDetailPage() {
   }
 
   async function handleQuantityChange(itemId: string, delta: 1 | -1) {
-    if (!collection) return;
-    const endpoint = updateEndpoint(collection.type, itemId);
-    if (!endpoint) return;
-
-    // Build body, preserving non-quantity fields, and optimistically update state.
-    const current = (items as Array<{ id: string; quantity: number }>).find((i) => i.id === itemId);
+    if (!collection || !items) return;
+    const current = (items as CollectionItem[]).find((i) => i.id === itemId);
     if (!current) return;
-    const newQty = Math.max(1, current.quantity + delta);
-    if (newQty === current.quantity) return;
-
-    // Optimistic update.
-    setItems((prev) =>
-      prev ? (prev as Array<{ id: string; quantity: number }>).map((i) =>
-        i.id === itemId ? { ...i, quantity: newQty } : i
-      ) as typeof prev : prev
-    );
-
-    const body = buildUpdateBody(collection.type, items!, itemId, newQty);
-    const resp = await apiFetch(endpoint, { method: "PATCH", body: JSON.stringify(body) });
-    setEditError(resp.ok ? null : await errorMessage(resp, "Failed to update the quantity."));
-    if (resp.ok) {
-      const data = await resp.json();
-      const updated = data.item;
-      if (updated) {
-        setItems((prev) =>
-          prev ? (prev as Array<{ id: string }>).map((i) =>
-            i.id === itemId ? { ...i, ...updated } : i
-          ) as typeof prev : prev
-        );
-      }
-    } else {
-      // Revert on failure.
+    const err = await changeItemQuantity(collection.type, current, delta, (id, patch) =>
       setItems((prev) =>
-        prev ? (prev as Array<{ id: string; quantity: number }>).map((i) =>
-          i.id === itemId ? { ...i, quantity: current.quantity } : i
-        ) as typeof prev : prev
-      );
-    }
+        prev ? (prev as CollectionItem[]).map((i) => (i.id === id ? { ...i, ...patch } : i)) as typeof prev : prev
+      )
+    );
+    setEditError(err);
   }
 
   async function handleLanguageChange(itemId: string, language: string) {
@@ -551,34 +523,3 @@ function removeEndpoint(type: Collection["type"], itemId: string): string | null
   }
 }
 
-function updateEndpoint(type: Collection["type"], itemId: string): string | null {
-  switch (type) {
-    case "COLLECTION_TYPE_MTG_CARDS":
-      return `/v1/cards/${itemId}`;
-    case "COLLECTION_TYPE_MTG_SEALED":
-      return `/v1/sealed/${itemId}`;
-    case "COLLECTION_TYPE_BOOKS":
-    case "COLLECTION_TYPE_DVDS":
-      return `/v1/items/${itemId}`;
-    default:
-      return null;
-  }
-}
-
-function buildUpdateBody(
-  type: Collection["type"],
-  items: CardItem[] | SealedItem[] | BookDvdItem[],
-  itemId: string,
-  newQty: number,
-): Record<string, unknown> {
-  if (type === "COLLECTION_TYPE_MTG_CARDS") {
-    const item = (items as CardItem[]).find((i) => i.id === itemId)!;
-    return { quantity: newQty, notes: item.notes };
-  }
-  if (type === "COLLECTION_TYPE_MTG_SEALED") {
-    const item = (items as SealedItem[]).find((i) => i.id === itemId)!;
-    return { itemType: item.itemType, setCode: item.setCode, name: item.name, quantity: newQty, notes: item.notes };
-  }
-  const item = (items as BookDvdItem[]).find((i) => i.id === itemId)!;
-  return { title: item.title, quantity: newQty, notes: item.notes };
-}
