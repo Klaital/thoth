@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../api/auth";
+import { formatUsd, parsePrice } from "../api/price";
 import {
   CardItem,
   Collection,
@@ -13,6 +14,8 @@ import AppLayout from "../components/AppLayout";
 export default function CollectionsPage() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
+  // Value of all the card collections listed; null when there are none.
+  const [totalValue, setTotalValue] = useState<number | null>(null);
 
   useEffect(() => {
     apiFetch("/v1/collections")
@@ -21,6 +24,7 @@ export default function CollectionsPage() {
         // The default collection first, then newest first as the API returns them.
         const all: Collection[] = data.collections ?? [];
         setCollections([...all.filter((c) => c.isDefault), ...all.filter((c) => !c.isDefault)]);
+        setTotalValue(parsePrice(data.totalValueUsd));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -62,7 +66,12 @@ export default function CollectionsPage() {
     <AppLayout>
       <div className="page">
         <div className="page-header">
-          <h1>My Collections</h1>
+          <div>
+            <h1>My Collections</h1>
+            {totalValue !== null && (
+              <p className="page-subtitle">Total value: <strong>{formatUsd(totalValue)}</strong></p>
+            )}
+          </div>
           <Link to="/collections/new">
             <button className="btn-sm">+ New Collection</button>
           </Link>
@@ -100,6 +109,7 @@ export default function CollectionsPage() {
               {collections.map((c) => {
                 const cardMatches = matches?.get(c.id);
                 const dimmed = matches !== null && !cardMatches;
+                const value = parsePrice(c.totalValueUsd);
                 return (
                   <Link
                     key={c.id}
@@ -115,6 +125,11 @@ export default function CollectionsPage() {
                       </span>
                       {c.isDefault && <span className="badge">Default</span>}
                       {c.isPublic && <span className="badge badge-public">Public</span>}
+                      {value !== null && (
+                        <span className="collection-value" title="Market value at the latest Scryfall prices">
+                          {formatUsd(value)}
+                        </span>
+                      )}
                     </div>
                   </Link>
                 );

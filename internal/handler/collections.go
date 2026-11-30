@@ -77,7 +77,15 @@ func (h *CollectionHandler) GetCollection(ctx context.Context, req *thothv1.GetC
 	if err := authorizeCollectionRead(ctx, c); err != nil {
 		return nil, err
 	}
-	return &thothv1.GetCollectionResponse{Collection: model.CollectionToProto(model.CollectionFromDB(c))}, nil
+	out := model.CollectionToProto(model.CollectionFromDB(c))
+	if c.Type == db.CollectionsTypeMtgCards {
+		cents, err := h.queries.GetCollectionValue(ctx, c.ID)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "failed to value collection")
+		}
+		out.TotalValueUsd = model.FormatUSDCents(cents)
+	}
+	return &thothv1.GetCollectionResponse{Collection: out}, nil
 }
 
 func (h *CollectionHandler) ListCollections(ctx context.Context, req *thothv1.ListCollectionsRequest) (*thothv1.ListCollectionsResponse, error) {
@@ -112,11 +120,32 @@ func (h *CollectionHandler) ListCollections(ctx context.Context, req *thothv1.Li
 		return nil, status.Error(codes.Internal, "failed to list collections")
 	}
 
-	out := make([]*thothv1.Collection, len(rows))
-	for i, row := range rows {
-		out[i] = model.CollectionToProto(model.CollectionFromDB(row))
+	values, err := h.queries.ListCollectionValuesByOwner(ctx, uint64(targetOwnerID))
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to value collections")
 	}
-	return &thothv1.ListCollectionsResponse{Collections: out}, nil
+	valueCents := make(map[uint64]int64, len(values))
+	for _, v := range values {
+		valueCents[v.CollectionID] = v.ValueCents
+	}
+
+	resp := &thothv1.ListCollectionsResponse{Collections: make([]*thothv1.Collection, len(rows))}
+	var totalCents int64
+	hasCards := false
+	for i, row := range rows {
+		resp.Collections[i] = model.CollectionToProto(model.CollectionFromDB(row))
+		if row.Type == db.CollectionsTypeMtgCards {
+			// Only the listed collections count, so a visitor's total
+			// leaves out the owner's private ones.
+			hasCards = true
+			totalCents += valueCents[row.ID]
+			resp.Collections[i].TotalValueUsd = model.FormatUSDCents(valueCents[row.ID])
+		}
+	}
+	if hasCards {
+		resp.TotalValueUsd = model.FormatUSDCents(totalCents)
+	}
+	return resp, nil
 }
 
 func (h *CollectionHandler) UpdateCollection(ctx context.Context, req *thothv1.UpdateCollectionRequest) (*thothv1.UpdateCollectionResponse, error) {
