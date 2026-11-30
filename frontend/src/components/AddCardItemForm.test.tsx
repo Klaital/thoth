@@ -81,3 +81,19 @@ test("unavailable finishes show no price", async () => {
 
   expect(screen.getByRole("button", { name: "Foil" })).toHaveProperty("disabled", true);
 });
+
+test("a single-digit collector number can be searched; a single letter can't", async () => {
+  render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
+  const fetchMock = vi.mocked(fetch);
+  const searches = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith("/v1/scryfall/search"));
+
+  fireEvent.change(searchBox(), { target: { value: "b" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  expect(searches()).toHaveLength(0);
+
+  fireEvent.change(searchBox(), { target: { value: "7" } });
+  fireEvent.change(screen.getByLabelText("Set"), { target: { value: "M10" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await screen.findByRole("button", { name: /Lightning Bolt/ });
+  expect(searches().map(([url]) => url)).toEqual(["/v1/scryfall/search?query=7&setCode=m10"]);
+});

@@ -55,7 +55,9 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
   }, [selected]);
 
   async function handleSearch() {
-    if (query.trim().length < 2) return;
+    // Names need two characters; a collector number can be a single digit.
+    const q = query.trim();
+    if (q.length < 2 && !/^\d+$/.test(q)) return;
     setLastAdded(null);
     setSearching(true);
     setResults([]);
@@ -138,7 +140,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSearch())}
-                  placeholder="Name…"
+                  placeholder="Name or collector #…"
                 />
                 <button type="button" className="btn-sm" onClick={handleSearch} disabled={searching} style={{ flexShrink: 0 }}>
                   {searching ? "…" : "Search"}
