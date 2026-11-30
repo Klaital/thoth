@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { apiFetch, parseUserId } from "../api/auth";
 import { errorMessage } from "../api/errors";
+import { formatUsd, unitPriceUsd } from "../api/price";
 import {
   Collection,
   COLLECTION_TYPE_LABELS,
@@ -387,23 +388,7 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
 }
 
 function unitPrice(item: CardItem): number | null {
-  if (!item.pricesJson) return null;
-  try {
-    const p: Record<string, string | null> = JSON.parse(item.pricesJson);
-    const key =
-      item.foilTreatment === "FOIL_TREATMENT_FOIL"   ? "usd_foil"   :
-      item.foilTreatment === "FOIL_TREATMENT_ETCHED" ? "usd_etched" : "usd";
-    const v = p[key];
-    if (!v) return null;
-    const n = parseFloat(v);
-    return isNaN(n) ? null : n;
-  } catch {
-    return null;
-  }
-}
-
-function fmt(n: number): string {
-  return "$" + n.toFixed(2);
+  return unitPriceUsd(item.pricesJson, item.foilTreatment);
 }
 
 type CardRowProps = RowProps & { onLanguageChange: (id: string, language: string) => void };
@@ -421,7 +406,7 @@ function CardItemList({ items, ...rowProps }: { items: CardItem[] } & CardRowPro
     <>
       {hasAnyPrice && (
         <div className="collection-total">
-          Collection value: <strong>{fmt(collectionTotal)}</strong>
+          Collection value: <strong>{formatUsd(collectionTotal)}</strong>
         </div>
       )}
       <CardRows items={items} {...rowProps} />
@@ -458,9 +443,9 @@ function CardRows({ items, isOwner, selected, onToggleSelect, onRemove, onQuanti
             </div>
             {unit !== null && (
               <div className="item-price">
-                <span className="price-unit">{fmt(unit)}</span>
+                <span className="price-unit">{formatUsd(unit)}</span>
                 {item.quantity > 1 && subtotal !== null && (
-                  <span className="price-subtotal">{fmt(subtotal)}</span>
+                  <span className="price-subtotal">{formatUsd(subtotal)}</span>
                 )}
               </div>
             )}
