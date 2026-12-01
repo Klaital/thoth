@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setTokens } from "../api/auth";
@@ -13,7 +13,10 @@ let ownership: DeckOwnership;
 beforeEach(() => {
   localStorage.clear();
   setTokens(token, "r");
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/v1/decks/7" && init?.method === "PATCH") {
+      return Response.json({ deck: { id: "7", ownerId: "1", ...JSON.parse(String(init.body)) } });
+    }
     if (url === "/v1/decks/7") return Response.json({ deck: { id: "7", ownerId: "1", name: "Atraxa", notes: "", isPublic: false } });
     if (url === "/v1/decks/7/cards") {
       return Response.json({ cards: [{ id: "1", deckId: "7", cardName: "City of Brass", board: "DECK_BOARD_MAIN", quantity: 1 }] });
@@ -62,4 +65,23 @@ test("a card you don't own says how many are missing", async () => {
   expect(badge.textContent).toBe("0/1 checked out · 1 missing");
   // Nothing to check out or return, so it isn't a link.
   expect(badge.tagName).toBe("SPAN");
+});
+
+test("renaming a deck keeps unsaved notes and sends the saved ones", async () => {
+  ownership = { cards: [], totalMissing: 0, totalCheckedOut: 0 };
+  renderDeck();
+  await screen.findByRole("heading", { name: "Atraxa" });
+
+  fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "draft notes" } });
+  fireEvent.click(screen.getByRole("button", { name: "Rename deck" }));
+  const input = screen.getByRole("textbox", { name: "Deck name" });
+  fireEvent.change(input, { target: { value: "Atraxa Superfriends" } });
+  // The notes form has its own Save, so submit the rename form directly.
+  fireEvent.submit(input.closest("form")!);
+
+  expect(await screen.findByRole("heading", { name: "Atraxa Superfriends" })).toBeTruthy();
+  const fetchMock = vi.mocked(fetch);
+  const patch = fetchMock.mock.calls.find(([url, init]) => url === "/v1/decks/7" && init?.method === "PATCH");
+  expect(JSON.parse(String(patch![1]!.body))).toEqual({ name: "Atraxa Superfriends", notes: "", isPublic: false });
+  expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("draft notes");
 });

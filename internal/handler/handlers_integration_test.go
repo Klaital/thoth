@@ -171,6 +171,25 @@ func TestCollectionsAndCardsIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("rename collection", func(t *testing.T) {
+		renamed := must[*thothv1.UpdateCollectionResponse](t)(colls.UpdateCollection(as(alice), &thothv1.UpdateCollectionRequest{
+			Id: box.Id, Name: "  Trade Binder ", IsPublic: true,
+		})).Collection
+		if renamed.Name != "Trade Binder" || !renamed.IsPublic {
+			t.Errorf("renamed collection = %+v, want name trimmed and still public", renamed)
+		}
+
+		_, err := colls.UpdateCollection(as(alice), &thothv1.UpdateCollectionRequest{Id: box.Id, Name: " ", IsPublic: true})
+		wantCode(t, err, codes.InvalidArgument)
+
+		_, err = colls.UpdateCollection(as(bob), &thothv1.UpdateCollectionRequest{Id: box.Id, Name: "mine now", IsPublic: true})
+		if err == nil {
+			t.Error("bob renamed alice's collection")
+		}
+
+		must[*thothv1.UpdateCollectionResponse](t)(colls.UpdateCollection(as(alice), &thothv1.UpdateCollectionRequest{Id: box.Id, Name: "Box", IsPublic: true}))
+	})
+
 	t.Run("move merges on printing, foil and language", func(t *testing.T) {
 		add(t, def.Id, "en", 1)
 		src := must[*thothv1.ListCardItemsResponse](t)(cards.ListCardItems(as(alice), &thothv1.ListCardItemsRequest{CollectionId: box.Id}))

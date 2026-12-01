@@ -18,7 +18,11 @@ function card(n: number) {
 
 // Serves pages of a 120-card collection; `total` can shrink to simulate removals.
 let total = TOTAL;
-const fetchMock = vi.fn(async (url: string) => {
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  if (url === "/v1/collections/5" && init?.method === "PATCH") {
+    const body = JSON.parse(String(init.body));
+    return Response.json({ collection: { id: "5", ownerId: "1", type: "COLLECTION_TYPE_MTG_CARDS", ...body } });
+  }
   if (url === "/v1/collections/5") {
     return Response.json({ collection: { id: "5", ownerId: "1", name: "Binder", type: "COLLECTION_TYPE_MTG_CARDS", description: "", isPublic: false } });
   }
@@ -121,4 +125,31 @@ test("no pager when everything fits on one page", async () => {
   await screen.findByText("Card 003");
   expect(screen.queryByText(/Page 1 of/)).toBeNull();
   expect(screen.getByRole("button", { name: "Select all" })).toBeTruthy();
+});
+
+test("the owner can rename the collection without reloading its cards", async () => {
+  renderAt("/collections/5");
+  await screen.findByText("Card 001");
+  const cardLoads = cardsRequested().length;
+
+  fireEvent.click(screen.getByRole("button", { name: "Rename collection" }));
+  const input = screen.getByRole("textbox", { name: "Collection name" });
+  expect((input as HTMLInputElement).value).toBe("Binder");
+  fireEvent.change(input, { target: { value: "  Trade Binder " } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByRole("heading", { name: "Trade Binder" })).toBeTruthy();
+  const patch = fetchMock.mock.calls.find(([url, init]) => url === "/v1/collections/5" && init?.method === "PATCH");
+  expect(JSON.parse(String(patch![1]!.body))).toEqual({ name: "Trade Binder", description: "", isPublic: false });
+  expect(cardsRequested().length).toBe(cardLoads);
+});
+
+test("cancelling a rename keeps the old name", async () => {
+  renderAt("/collections/5");
+  await screen.findByText("Card 001");
+  fireEvent.click(screen.getByRole("button", { name: "Rename collection" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Collection name" }), { target: { value: "Nope" } });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("heading", { name: "Binder" })).toBeTruthy();
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
 });
