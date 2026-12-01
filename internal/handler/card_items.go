@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -78,7 +79,7 @@ func (h *CardItemHandler) ListCardItems(ctx context.Context, req *thothv1.ListCa
 	if err := authorizeCollectionRead(ctx, c); err != nil {
 		return nil, err
 	}
-	rows, err := h.queries.ListCardItemsByCollection(ctx, uint64(req.CollectionId))
+	rows, err := h.listCardItemRows(ctx, c.ID, req.PageSize, req.Page)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to list card items")
 	}
@@ -86,12 +87,56 @@ func (h *CardItemHandler) ListCardItems(ctx context.Context, req *thothv1.ListCa
 	for i, r := range rows {
 		out[i] = model.CardItemToProto(model.CardItemFromDB(r))
 	}
+	// Only the rows on this page need their checkouts.
 	if callerID, err := auth.UserIDFromContext(ctx); err == nil && callerID == int64(c.OwnerID) {
 		if err := attachCheckouts(ctx, h.queries, out); err != nil {
 			return nil, err
 		}
 	}
-	return &thothv1.ListCardItemsResponse{Items: out}, nil
+
+	resp := &thothv1.ListCardItemsResponse{Items: out, TotalCount: int32(len(out))}
+	if req.PageSize > 0 {
+		n, err := h.queries.CountCardItemsByCollection(ctx, c.ID)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "failed to count card items")
+		}
+		resp.TotalCount = int32(n)
+	}
+	cents, err := h.queries.GetCollectionValue(ctx, c.ID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to value collection")
+	}
+	resp.TotalValueUsd = model.FormatUSDCents(cents)
+	return resp, nil
+}
+
+// maxCardItemsPageSize caps ListCardItems' page_size.
+const maxCardItemsPageSize = 200
+
+// listCardItemRows returns one page of a collection's cards, or all of them
+// when pageSize is 0.
+func (h *CardItemHandler) listCardItemRows(ctx context.Context, collectionID uint64, pageSize, page int32) ([]db.ListCardItemsByCollectionRow, error) {
+	if pageSize <= 0 {
+		return h.queries.ListCardItemsByCollection(ctx, collectionID)
+	}
+	pageSize = min(pageSize, maxCardItemsPageSize)
+	offset := int64(max(page, 1)-1) * int64(pageSize)
+	if offset > math.MaxInt32 {
+		return nil, nil // far past the last page
+	}
+	rows, err := h.queries.ListCardItemsByCollectionPaged(ctx, db.ListCardItemsByCollectionPagedParams{
+		CollectionID: collectionID,
+		Limit:        pageSize,
+		Offset:       int32(offset),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]db.ListCardItemsByCollectionRow, len(rows))
+	for i, r := range rows {
+		out[i] = db.ListCardItemsByCollectionRow(r)
+	}
+	return out, nil
 }
 
 func (h *CardItemHandler) UpdateCardItem(ctx context.Context, req *thothv1.UpdateCardItemRequest) (*thothv1.UpdateCardItemResponse, error) {

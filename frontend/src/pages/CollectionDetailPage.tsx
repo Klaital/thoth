@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, parseUserId } from "../api/auth";
 import { errorMessage } from "../api/errors";
-import { formatUsd, unitPriceUsd } from "../api/price";
+import { formatUsd, parsePrice, unitPriceUsd } from "../api/price";
 import { changeItemQuantity, CollectionItem } from "../api/quantity";
 import {
   Collection,
@@ -21,6 +21,9 @@ import QuantityStepper from "../components/QuantityStepper";
 import CheckoutNote from "../components/CheckoutNote";
 import { useAuth } from "../context/AuthContext";
 
+// Card collections are paged by the server; other types are listed whole.
+const PAGE_SIZE = 50;
+
 export default function CollectionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { token } = useAuth();
@@ -34,18 +37,27 @@ export default function CollectionDetailPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moveTargets, setMoveTargets] = useState<Collection[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = Math.max(1, Math.floor(Number(searchParams.get("page"))) || 1);
+  // Across all pages; from the server for card collections.
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalValue, setTotalValue] = useState<number | null>(null);
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   useEffect(() => {
-    apiFetch(`/v1/collections/${id}`)
-      .then(async (r) => {
-        if (!r.ok) { setError("Collection not found."); return; }
-        const data = await r.json();
-        const col: Collection = data.collection ?? null;
-        setCollection(col);
-        if (col) await fetchItems(col);
-      })
-      .finally(() => setLoading(false));
+    apiFetch(`/v1/collections/${id}`).then(async (r) => {
+      if (!r.ok) { setError("Collection not found."); setLoading(false); return; }
+      const data = await r.json();
+      const col: Collection | null = data.collection ?? null;
+      setCollection(col);
+      if (!col) setLoading(false);
+    });
   }, [id]);
+
+  useEffect(() => {
+    if (!collection) return;
+    fetchItems(collection).finally(() => setLoading(false));
+  }, [collection, page]);
 
   const userId = token ? parseUserId(token) : null;
   const isOwner = collection && userId !== null && String(userId) === collection.ownerId;
@@ -66,13 +78,32 @@ export default function CollectionDetailPage() {
     });
   }, [collection, isOwner]);
 
+  // Loads the current page (and the collection's totals).
   async function fetchItems(col: Collection) {
     const endpoint = itemsEndpoint(col.type, id!);
     if (!endpoint) return;
-    const r = await apiFetch(endpoint);
+    const paged = col.type === "COLLECTION_TYPE_MTG_CARDS";
+    const url = paged
+      ? `${endpoint}?${new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })}`
+      : endpoint;
+    const r = await apiFetch(url);
     if (!r.ok) return;
     const data = await r.json();
-    setItems(data.items ?? []);
+    const list = data.items ?? [];
+    const total = paged ? Number(data.totalCount ?? 0) : list.length;
+    // Past the end, e.g. after removing everything on the last page.
+    if (paged && list.length === 0 && total > 0 && page > 1) {
+      goToPage(Math.ceil(total / PAGE_SIZE), { replace: true });
+      return;
+    }
+    setItems(list);
+    setTotalCount(total);
+    setTotalValue(paged ? parsePrice(data.totalValueUsd) : null);
+  }
+
+  function goToPage(n: number, opts?: { replace?: boolean }) {
+    setSelected(new Set());
+    setSearchParams(n > 1 ? { page: String(n) } : {}, opts);
   }
 
   async function handleDeleteCollection() {
@@ -92,12 +123,13 @@ export default function CollectionDetailPage() {
     if (!endpoint) return;
     const resp = await apiFetch(endpoint, { method: "DELETE" });
     if (resp.ok) {
-      setItems((prev) => prev ? (prev as Array<{ id: string }>).filter((i) => i.id !== itemId) as typeof prev : prev);
       setSelected((prev) => {
         const next = new Set(prev);
         next.delete(itemId);
         return next;
       });
+      // Refetch: the next page's first item moves up and the totals change.
+      await fetchItems(collection);
     }
   }
 
@@ -145,6 +177,8 @@ export default function CollectionDetailPage() {
       )
     );
     setEditError(err);
+    // The collection's value is computed by the server.
+    if (!err && totalValue !== null) await fetchItems(collection);
   }
 
   async function handleLanguageChange(itemId: string, language: string) {
@@ -191,7 +225,7 @@ export default function CollectionDetailPage() {
 
         <div className="page-header" style={{ marginBottom: 16 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-            Items{items !== null ? ` (${items.length})` : ""}
+            Items{items !== null ? ` (${totalCount})` : ""}
           </h2>
           {isOwner && (
             <Link to={`/collections/${id}/add`}>
@@ -209,6 +243,7 @@ export default function CollectionDetailPage() {
             {isOwner && (
               <SelectionToolbar
                 selectedCount={selectedIds.length}
+                selectAllLabel={totalPages > 1 ? "Select all on this page" : "Select all"}
                 moveTargets={moveTargets}
                 onSelectAll={() => setSelected(new Set(allIds))}
                 onInvert={() => setSelected(new Set(allIds.filter((i) => !selected.has(i))))}
@@ -217,6 +252,12 @@ export default function CollectionDetailPage() {
                 onDelete={handleDeleteSelected}
               />
             )}
+            {totalValue !== null && (
+              <div className="collection-total">
+                Collection value: <strong>{formatUsd(totalValue)}</strong>
+              </div>
+            )}
+            <Pager page={page} totalPages={totalPages} onPage={goToPage} />
             <ItemList
               collection={collection}
               items={items}
@@ -227,6 +268,7 @@ export default function CollectionDetailPage() {
               onQuantityChange={handleQuantityChange}
               onLanguageChange={handleLanguageChange}
             />
+            <Pager page={page} totalPages={totalPages} onPage={goToPage} />
           </>
         )}
       </div>
@@ -234,8 +276,20 @@ export default function CollectionDetailPage() {
   );
 }
 
+function Pager({ page, totalPages, onPage }: { page: number; totalPages: number; onPage: (n: number) => void }) {
+  if (totalPages <= 1) return null;
+  return (
+    <nav className="pager" aria-label="Pages">
+      <button className="btn-ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>← Previous</button>
+      <span className="pager-status">Page {page} of {totalPages}</span>
+      <button className="btn-ghost" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>Next →</button>
+    </nav>
+  );
+}
+
 interface SelectionToolbarProps {
   selectedCount: number;
+  selectAllLabel: string;
   moveTargets: Collection[];
   onSelectAll: () => void;
   onInvert: () => void;
@@ -244,7 +298,7 @@ interface SelectionToolbarProps {
   onDelete: () => Promise<void>;
 }
 
-function SelectionToolbar({ selectedCount, moveTargets, onSelectAll, onInvert, onClear, onMove, onDelete }: SelectionToolbarProps) {
+function SelectionToolbar({ selectedCount, selectAllLabel, moveTargets, onSelectAll, onInvert, onClear, onMove, onDelete }: SelectionToolbarProps) {
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -263,7 +317,7 @@ function SelectionToolbar({ selectedCount, moveTargets, onSelectAll, onInvert, o
   const none = selectedCount === 0;
   return (
     <div className="selection-toolbar">
-      <button className="btn-ghost" onClick={onSelectAll}>Select all</button>
+      <button className="btn-ghost" onClick={onSelectAll}>{selectAllLabel}</button>
       <button className="btn-ghost" onClick={onInvert}>Invert selection</button>
       <button className="btn-ghost" onClick={onClear} disabled={selectedCount === 0}>Clear selection</button>
       <span className="selection-count">{selectedCount} selected</span>
@@ -366,24 +420,7 @@ function unitPrice(item: CardItem): number | null {
 type CardRowProps = RowProps & { onLanguageChange: (id: string, language: string) => void };
 
 function CardItemList({ items, ...rowProps }: { items: CardItem[] } & CardRowProps) {
-  let collectionTotal = 0;
-  let hasAnyPrice = false;
-
-  for (const item of items) {
-    const p = unitPrice(item);
-    if (p !== null) { collectionTotal += p * item.quantity; hasAnyPrice = true; }
-  }
-
-  return (
-    <>
-      {hasAnyPrice && (
-        <div className="collection-total">
-          Collection value: <strong>{formatUsd(collectionTotal)}</strong>
-        </div>
-      )}
-      <CardRows items={items} {...rowProps} />
-    </>
-  );
+  return <CardRows items={items} {...rowProps} />;
 }
 
 function CardRows({ items, isOwner, selected, onToggleSelect, onRemove, onQuantityChange, onLanguageChange }: { items: CardItem[] } & CardRowProps) {

@@ -628,6 +628,15 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   font-size: 12px;
 }
 
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.pager-status { color: var(--text-muted); }
 .collection-total {
   font-size: 14px;
   color: var(--text-muted);
