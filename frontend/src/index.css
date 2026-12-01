@@ -399,6 +399,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .detail-header h1 { margin: 0 0 6px; font-size: 24px; }
 .detail-header .desc { color: var(--text-muted); font-size: 14px; margin: 8px 0 16px; }
 .detail-header .meta { display: flex; gap: 8px; align-items: center; }
+.editable-title { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; margin-bottom: 6px; }
+.editable-title h1 { margin: 0; overflow-wrap: anywhere; }
+.editable-title > .icon-btn { display: inline-flex; align-items: center; padding: 5px; border-color: transparent; }
+.editable-title > .icon-btn:hover { border-color: var(--border); color: var(--text); }
+.editable-title input { flex: 1; min-width: 200px; font-size: 20px; font-weight: 600; }
+.editable-title .error-msg { margin: 0; flex-basis: 100%; }
 
 /* ── Form card ── */
 .form-card {

@@ -159,9 +159,13 @@ func (h *CollectionHandler) UpdateCollection(ctx context.Context, req *thothv1.U
 	if err := h.authorizeWrite(ctx, c); err != nil {
 		return nil, err
 	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return nil, status.Error(codes.InvalidArgument, "name is required")
+	}
 
 	if err := h.queries.UpdateCollection(ctx, db.UpdateCollectionParams{
-		Name:        req.Name,
+		Name:        name,
 		Description: sql.NullString{String: req.Description, Valid: req.Description != ""},
 		IsPublic:    req.IsPublic,
 		ID:          uint64(req.Id),

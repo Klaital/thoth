@@ -19,6 +19,7 @@ import {
 import AppLayout from "../components/AppLayout";
 import QuantityStepper from "../components/QuantityStepper";
 import CheckoutNote from "../components/CheckoutNote";
+import EditableTitle from "../components/EditableTitle";
 import { useAuth } from "../context/AuthContext";
 
 // Card collections are paged by the server; other types are listed whole.
@@ -54,10 +55,11 @@ export default function CollectionDetailPage() {
     });
   }, [id]);
 
+  // Keyed on id/type so a rename doesn't refetch the items.
   useEffect(() => {
     if (!collection) return;
     fetchItems(collection).finally(() => setLoading(false));
-  }, [collection, page]);
+  }, [collection?.id, collection?.type, page]);
 
   const userId = token ? parseUserId(token) : null;
   const isOwner = collection && userId !== null && String(userId) === collection.ownerId;
@@ -76,7 +78,7 @@ export default function CollectionDetailPage() {
       const all: Collection[] = data.collections ?? [];
       setMoveTargets(all.filter((c) => c.id !== collection.id && c.type === collection.type));
     });
-  }, [collection, isOwner]);
+  }, [collection?.id, collection?.type, isOwner]);
 
   // Loads the current page (and the collection's totals).
   async function fetchItems(col: Collection) {
@@ -115,6 +117,19 @@ export default function CollectionDetailPage() {
     } else {
       setDeleting(false);
     }
+  }
+
+  // The update replaces every field, so send the others unchanged.
+  async function handleRename(name: string): Promise<string | null> {
+    if (!collection) return null;
+    const resp = await apiFetch(`/v1/collections/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name, description: collection.description ?? "", isPublic: collection.isPublic }),
+    });
+    if (!resp.ok) return errorMessage(resp, "Failed to rename the collection.");
+    const data = await resp.json();
+    if (data.collection) setCollection(data.collection);
+    return null;
   }
 
   async function handleRemoveItem(itemId: string) {
@@ -206,7 +221,7 @@ export default function CollectionDetailPage() {
 
         <div className="detail-header">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-            <h1>{collection.name}</h1>
+            <EditableTitle name={collection.name} editable={!!isOwner} label="collection" onRename={handleRename} />
             {isOwner && !collection.isDefault && (
               <button className="btn-danger" onClick={handleDeleteCollection} disabled={deleting}>
                 {deleting ? "Deleting…" : "Delete"}

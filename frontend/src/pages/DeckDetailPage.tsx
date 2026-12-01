@@ -10,6 +10,7 @@ import AppLayout from "../components/AppLayout";
 import BulkImportForm from "../components/BulkImportForm";
 import CommanderSummary from "../components/CommanderSummary";
 import DeckValueSummary from "../components/DeckValueSummary";
+import EditableTitle from "../components/EditableTitle";
 import QuantityStepper from "../components/QuantityStepper";
 import { useAuth } from "../context/AuthContext";
 
@@ -214,29 +215,38 @@ function DeckHeader({ deck, isOwner, onSaved, onDelete }: {
   onSaved: (deck: Deck) => void;
   onDelete: () => void;
 }) {
-  const [name, setName] = useState(deck.name);
   const [notes, setNotes] = useState(deck.notes ?? "");
   const [isPublic, setIsPublic] = useState(deck.isPublic);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
-  // Keep the form in sync when the deck is refetched (e.g. after a card change).
+  // Keep the form in sync when the deck is refetched (e.g. after a card
+  // change). A rename leaves these alone, so unsaved notes survive it.
   useEffect(() => {
-    setName(deck.name);
     setNotes(deck.notes ?? "");
     setIsPublic(deck.isPublic);
-  }, [deck.name, deck.notes, deck.isPublic]);
+  }, [deck.notes, deck.isPublic]);
 
-  const dirty = name !== deck.name || notes !== (deck.notes ?? "") || isPublic !== deck.isPublic;
+  const dirty = notes !== (deck.notes ?? "") || isPublic !== deck.isPublic;
+
+  // The update replaces every field, so each save sends the saved values of
+  // the fields it isn't changing.
+  async function save(fields: { name: string; notes: string; isPublic: boolean }) {
+    return apiFetch(`/v1/decks/${deck.id}`, { method: "PATCH", body: JSON.stringify(fields) });
+  }
+
+  async function handleRename(name: string): Promise<string | null> {
+    const resp = await save({ name, notes: deck.notes ?? "", isPublic: deck.isPublic });
+    if (!resp.ok) return errorMessage(resp, "Failed to rename the deck.");
+    const data = await resp.json();
+    onSaved(data.deck);
+    return null;
+  }
 
   async function handleSave() {
-    if (!name.trim()) { setStatus("Name is required."); return; }
     setSaving(true);
     setStatus(null);
-    const resp = await apiFetch(`/v1/decks/${deck.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ name, notes, isPublic }),
-    });
+    const resp = await save({ name: deck.name, notes, isPublic });
     if (resp.ok) {
       const data = await resp.json();
       onSaved(data.deck);
@@ -250,16 +260,7 @@ function DeckHeader({ deck, isOwner, onSaved, onDelete }: {
   return (
     <div className="detail-header">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-        {isOwner ? (
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-label="Deck name"
-            style={{ fontSize: 24, fontWeight: 600, flex: 1 }}
-          />
-        ) : (
-          <h1>{deck.name}</h1>
-        )}
+        <EditableTitle name={deck.name} editable={isOwner} label="deck" onRename={handleRename} />
         {isOwner && <button className="btn-danger" onClick={onDelete}>Delete</button>}
       </div>
       {deck.commanders && deck.commanders.length > 0 && (
