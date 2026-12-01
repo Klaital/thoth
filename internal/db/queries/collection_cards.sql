@@ -12,7 +12,20 @@ SELECT ci.*, sc.name AS card_name, sc.set_code, sc.collector_number, sc.image_ur
 FROM collection_cards ci
 JOIN scryfall_cards sc ON sc.id = ci.scryfall_card_id
 WHERE ci.collection_id = ?
-ORDER BY sc.name;
+ORDER BY sc.name, ci.id;
+
+-- One page of ListCardItemsByCollection, in the same order. The id tie-break
+-- keeps rows of the same name from shifting between pages.
+-- name: ListCardItemsByCollectionPaged :many
+SELECT ci.*, sc.name AS card_name, sc.set_code, sc.collector_number, sc.image_uri, sc.scryfall_uri, sc.prices_json
+FROM collection_cards ci
+JOIN scryfall_cards sc ON sc.id = ci.scryfall_card_id
+WHERE ci.collection_id = ?
+ORDER BY sc.name, ci.id
+LIMIT ? OFFSET ?;
+
+-- name: CountCardItemsByCollection :one
+SELECT COUNT(*) FROM collection_cards WHERE collection_id = ?;
 
 -- name: UpsertCardItem :execresult
 -- Adding to an existing row adds to its quantity. Notes are replaced only

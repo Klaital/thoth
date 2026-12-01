@@ -63,10 +63,20 @@ message AddCardItemResponse {
 
 message ListCardItemsRequest {
   int64 collection_id = 1;
+  // Items per page, at most 200. 0 lists every item.
+  int32 page_size = 2;
+  // 1-based page number; values below 1 mean the first page. Ignored when
+  // page_size is 0.
+  int32 page = 3;
 }
 
 message ListCardItemsResponse {
   repeated CardItem items = 1;
+  // Number of items in the whole collection, across all pages.
+  int32 total_count = 2;
+  // Market value in USD ("12.34") of the whole collection, as in
+  // Collection.total_value_usd.
+  string total_value_usd = 3;
 }
 
 message UpdateCardItemRequest {
