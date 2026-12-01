@@ -5,9 +5,11 @@ import { Deck, DeckBoard, DeckCard, DeckCardOwnership, DeckOwnership, DECK_BOARD
 import { describeDeckLine } from "../api/deckText";
 import { RowOwnership, describeLocations, rowOwnership } from "../api/checkout";
 import { errorMessage } from "../api/errors";
+import { formatUsd, parsePrice } from "../api/price";
 import AppLayout from "../components/AppLayout";
 import BulkImportForm from "../components/BulkImportForm";
 import CommanderSummary from "../components/CommanderSummary";
+import DeckValueSummary from "../components/DeckValueSummary";
 import EditableTitle from "../components/EditableTitle";
 import QuantityStepper from "../components/QuantityStepper";
 import { useAuth } from "../context/AuthContext";
@@ -122,6 +124,7 @@ export default function DeckDetailPage() {
 
         {isOwner && ownership && cards.length > 0 && (
           <div className="ownership-summary">
+            <DeckValueSummary value={ownership.value} />
             <span className={totalMissing > 0 ? "ownership-missing" : "ownership-ok"}>
               {totalMissing > 0 ? `${totalMissing} missing` : "You own every card"}
             </span>
@@ -404,8 +407,10 @@ function DeckCardRow({ card, isOwner, ownership, rowOwnership, onQuantityChange,
   onBoardChange: (id: string, board: DeckBoard) => void;
   onRemove: (id: string) => void;
 }) {
+  const unit = parsePrice(ownership?.referencePriceUsd);
+  const short = (rowOwnership?.missing ?? 0) > 0;
   return (
-    <div className="item-row">
+    <div className={`item-row${short ? " deck-row-short" : ""}`}>
       {card.imageUri && <img src={card.imageUri} alt={card.cardName} className="card-thumb" />}
       <div className="item-info">
         <span className="item-name">
@@ -424,6 +429,12 @@ function DeckCardRow({ card, isOwner, ownership, rowOwnership, onQuantityChange,
           <span className="item-meta ownership-locations">{describeLocations(ownership)}</span>
         )}
       </div>
+      {unit !== null && (
+        <div className="item-price" title="Price per copy: the preferred printing, else the cheapest">
+          <span className="price-unit">{formatUsd(unit)}</span>
+          {card.quantity > 1 && <span className="price-subtotal">{formatUsd(unit * card.quantity)}</span>}
+        </div>
+      )}
       {rowOwnership && <OwnershipBadge deckId={card.deckId} cardName={card.cardName} quantity={card.quantity} row={rowOwnership} />}
       {isOwner && (
         <select

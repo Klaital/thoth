@@ -63,3 +63,22 @@ WHERE dc.id = ?;
 -- Batch form of GetCanonicalCardName: the names, as Scryfall spells them,
 -- that case-insensitively equal one of the inputs.
 SELECT DISTINCT name FROM scryfall_cards WHERE name IN (sqlc.slice('names'));
+
+-- name: ListDeckReferencePrices :many
+-- One USD price per card name in the deck, in whole cents, used to value
+-- copies the owner doesn't have: the preferred printing's usd price if any
+-- deck row of that name prefers one, else the cheapest usd printing of the
+-- name. -1 when no printing has a usd price.
+SELECT n.card_name,
+       CAST(COALESCE(ROUND(COALESCE(
+         (SELECT CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(pc.prices_json, '$.usd')), 'null') AS DECIMAL(12,2))
+            FROM deck_cards d2
+            JOIN scryfall_cards pc ON pc.id = d2.preferred_scryfall_card_id
+           WHERE d2.deck_id = sqlc.arg('deck_id') AND d2.card_name = n.card_name
+           ORDER BY d2.id
+           LIMIT 1),
+         (SELECT MIN(CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(sc.prices_json, '$.usd')), 'null') AS DECIMAL(12,2)))
+            FROM scryfall_cards sc
+           WHERE sc.name = n.card_name)
+       ) * 100), -1) AS SIGNED) AS price_cents
+FROM (SELECT DISTINCT d1.card_name FROM deck_cards d1 WHERE d1.deck_id = sqlc.arg('deck_id')) n;

@@ -29,6 +29,11 @@ func (h *DeckHandler) GetDeckOwnership(ctx context.Context, req *thothv1.GetDeck
 	if err != nil {
 		return nil, err
 	}
+	return h.deckOwnership(ctx, d)
+}
+
+// deckOwnership is GetDeckOwnership for a deck the caller is known to own.
+func (h *DeckHandler) deckOwnership(ctx context.Context, d db.Deck) (*thothv1.GetDeckOwnershipResponse, error) {
 	deckCards, err := h.queries.ListDeckCards(ctx, d.ID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to list deck cards")
@@ -37,12 +42,23 @@ func (h *DeckHandler) GetDeckOwnership(ctx context.Context, req *thothv1.GetDeck
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to list owned cards")
 	}
-	return buildOwnership(deckCards, rows), nil
+	prices, err := h.queries.ListDeckReferencePrices(ctx, db.ListDeckReferencePricesParams{DeckID: d.ID})
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to price deck cards")
+	}
+	refCents := make(map[string]int64, len(prices))
+	for _, p := range prices {
+		if p.PriceCents >= 0 {
+			refCents[p.CardName] = p.PriceCents
+		}
+	}
+	return buildOwnership(deckCards, rows, refCents), nil
 }
 
 // buildOwnership groups owned copies by card name, in deck order. A card on
-// several boards is one entry with the quantities summed.
-func buildOwnership(deckCards []db.ListDeckCardsRow, rows []db.ListOwnedCopiesForDeckRow) *thothv1.GetDeckOwnershipResponse {
+// several boards is one entry with the quantities summed. refCents holds the
+// reference price of each card name that has one.
+func buildOwnership(deckCards []db.ListDeckCardsRow, rows []db.ListOwnedCopiesForDeckRow, refCents map[string]int64) *thothv1.GetDeckOwnershipResponse {
 	type entry struct {
 		needed    int32
 		preferred string
@@ -74,6 +90,7 @@ func buildOwnership(deckCards []db.ListDeckCardsRow, rows []db.ListOwnedCopiesFo
 	}
 
 	resp := &thothv1.GetDeckOwnershipResponse{}
+	var ownedCents, missingCents int64
 	for _, name := range order {
 		e := byName[name]
 		o := &thothv1.DeckCardOwnership{CardName: name, Needed: e.needed}
@@ -87,11 +104,52 @@ func buildOwnership(deckCards []db.ListDeckCardsRow, rows []db.ListOwnedCopiesFo
 		for _, c := range e.copies {
 			o.Copies = append(o.Copies, model.OwnedCopyToProto(c))
 		}
+		ref, hasRef := refCents[name]
+		if hasRef {
+			p := model.FormatUSDCents(ref)
+			o.ReferencePriceUsd = &p
+			missingCents += int64(o.Missing) * ref
+		}
+		ownedCents += ownedValueCents(e.needed, e.copies, ref, hasRef)
 		resp.Cards = append(resp.Cards, o)
 		resp.TotalMissing += o.Missing
 		resp.TotalCheckedOut += o.CheckedOutHere
 	}
+	resp.Value = &thothv1.DeckValue{
+		TotalValueUsd:   model.FormatUSDCents(ownedCents + missingCents),
+		OwnedValueUsd:   model.FormatUSDCents(ownedCents),
+		MissingValueUsd: model.FormatUSDCents(missingCents),
+	}
 	return resp
+}
+
+// ownedValueCents values the copies that fill the deck's need for one card:
+// those checked out to it, then the free ones suggestCopies picked, at most
+// needed in all. A copy without a price of its own is valued at the
+// reference price, if there is one.
+func ownedValueCents(needed int32, copies []model.OwnedCopy, ref int64, hasRef bool) int64 {
+	price := func(c model.OwnedCopy) int64 {
+		if cents, ok := model.ParseUSDCents(c.UnitPriceUSD); ok {
+			return cents
+		}
+		if hasRef {
+			return ref
+		}
+		return 0
+	}
+	var total int64
+	remaining := needed
+	for _, pass := range []func(model.OwnedCopy) int32{
+		func(c model.OwnedCopy) int32 { return c.CheckedOutHere },
+		func(c model.OwnedCopy) int32 { return c.SuggestedQuantity },
+	} {
+		for _, c := range copies {
+			take := min(remaining, pass(c))
+			total += int64(take) * price(c)
+			remaining -= take
+		}
+	}
+	return total
 }
 
 // suggestCopies sets SuggestedQuantity on copies so that up to need free

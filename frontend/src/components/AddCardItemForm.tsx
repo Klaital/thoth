@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/auth";
 import { formatUsd, unitPriceUsd } from "../api/price";
 import { FoilTreatment, LANGUAGE_OPTIONS } from "../api/types";
@@ -50,8 +50,9 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
 
   // Keep the cursor where the next keystroke goes: the search box on first
   // render, after a card is added and after "Change"; the quantity once a card
-  // is picked, so Enter adds it.
-  useEffect(() => {
+  // is picked, so Enter adds it. A layout effect moves focus in the same commit
+  // that shows the input, so it's never briefly elsewhere.
+  useLayoutEffect(() => {
     if (selected) {
       quantityRef.current?.focus();
       quantityRef.current?.select();
