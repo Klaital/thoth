@@ -4,6 +4,7 @@ import { apiFetch } from "../api/auth";
 import { Deck } from "../api/types";
 import AppLayout from "../components/AppLayout";
 import CommanderSummary from "../components/CommanderSummary";
+import DeckValueSummary from "../components/DeckValueSummary";
 
 export default function DecksPage() {
   const [decks, setDecks] = useState<Deck[]>([]);
@@ -54,6 +55,7 @@ export default function DecksPage() {
                   <span className="badge badge-mtg">Deck</span>
                   {d.isPublic && <span className="badge badge-public">Public</span>}
                 </div>
+                <DeckValueSummary value={d.value} compact />
               </Link>
             ))}
           </div>

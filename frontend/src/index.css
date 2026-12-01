@@ -770,6 +770,18 @@ a.btn-sm:hover { color: #fff; text-decoration: none; }
 }
 .ownership-actions { display: flex; gap: 8px; margin-left: auto; }
 .ownership-detail { color: var(--text-muted); }
+.deck-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.deck-value-owned { color: var(--text-muted); }
+.deck-value-missing { color: var(--danger); }
+.deck-value-compact { font-size: 13px; margin-top: 4px; }
+.deck-value-compact .deck-value-total { font-weight: 600; }
+/* A deck row with copies still to acquire. */
+.item-row.deck-row-short { box-shadow: inset 3px 0 0 var(--danger); }
 .ownership-badge {
   flex-shrink: 0;
   padding: 2px 8px;

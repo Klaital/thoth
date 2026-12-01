@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setTokens } from "../api/auth";
 import AddCardItemForm from "./AddCardItemForm";
@@ -51,7 +51,8 @@ test("focus returns to the card name box after adding a card", async () => {
 
   expect(await screen.findByRole("status")).toHaveProperty("textContent", "✓ Lightning Bolt added.");
   expect(onItemAdded).toHaveBeenCalled();
-  expect(document.activeElement).toBe(searchBox());
+  // Focus moves in an effect, which can run just after the status text appears.
+  await waitFor(() => expect(document.activeElement).toBe(searchBox()));
 });
 
 test("focus returns to the card name box after Change", async () => {

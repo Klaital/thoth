@@ -63,3 +63,36 @@ test("a card you don't own says how many are missing", async () => {
   // Nothing to check out or return, so it isn't a link.
   expect(badge.tagName).toBe("SPAN");
 });
+
+test("the deck's value is split into owned and to buy, with a price per card", async () => {
+  ownership = {
+    cards: [{ cardName: "City of Brass", needed: 1, missing: 1, referencePriceUsd: "3.5" }],
+    totalMissing: 1,
+    value: { totalValueUsd: "1234.50", ownedValueUsd: "1231.00", missingValueUsd: "3.50" },
+  };
+  renderDeck();
+
+  expect((await screen.findByText(/^Value/)).textContent).toBe("Value $1,234.50");
+  expect(screen.getByText("$1,231.00 owned")).toBeTruthy();
+  expect(screen.getByText("$3.50 to buy").className).toBe("deck-value-missing");
+
+  const row = screen.getByText("City of Brass").closest(".item-row")!;
+  expect(row.textContent).toContain("$3.50");
+  // Short of copies, so the row is marked.
+  expect(row.classList.contains("deck-row-short")).toBe(true);
+});
+
+test("a fully owned card isn't marked, and no price shows without one", async () => {
+  ownership = {
+    cards: [{ cardName: "City of Brass", needed: 1, free: 1, missing: 0 }],
+    totalMissing: 0,
+    value: { totalValueUsd: "0.00", ownedValueUsd: "0.00", missingValueUsd: "0.00" },
+  };
+  renderDeck();
+
+  // Ownership loads after the card list, so wait for it before checking the row.
+  expect((await screen.findByText("$0.00 to buy")).className).toBe("deck-value-owned");
+  const row = screen.getByText("City of Brass").closest(".item-row")!;
+  expect(row.classList.contains("deck-row-short")).toBe(false);
+  expect(row.textContent).not.toContain("$");
+});
