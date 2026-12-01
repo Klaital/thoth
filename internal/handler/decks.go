@@ -98,6 +98,17 @@ func (h *DeckHandler) ListDecks(ctx context.Context, req *thothv1.ListDecksReque
 	if err := h.attachCommanders(ctx, out); err != nil {
 		return nil, err
 	}
+	// Values depend on what the owner has, which only the owner may see.
+	// This is a few queries per deck; fine at hobby-collection sizes.
+	if callerErr == nil && callerID == ownerID {
+		for i, r := range rows {
+			own, err := h.deckOwnership(ctx, r)
+			if err != nil {
+				return nil, err
+			}
+			out[i].Value = own.Value
+		}
+	}
 	return &thothv1.ListDecksResponse{Decks: out}, nil
 }
 

@@ -34,6 +34,23 @@ message Deck {
   google.protobuf.Timestamp updated_at = 7;
   // Cards on the COMMANDER board, for display. Populated by Get and List.
   repeated DeckCommander commanders = 8;
+  // What the deck is worth, split by what the owner has. Only set by
+  // ListDecks, and only for the deck's owner.
+  DeckValue value = 9;
+}
+
+// USD amounts ("12.34") for a deck (TH-24). Owned copies are valued at their
+// own printing and finish; missing copies at the reference price (see
+// DeckCardOwnership.reference_price_usd). Copies with no known price add
+// nothing.
+message DeckValue {
+  // owned_value_usd + missing_value_usd.
+  string total_value_usd = 1;
+  // Copies the owner has for the deck: checked out to it, or free and
+  // suggested for checkout.
+  string owned_value_usd = 2;
+  // Copies still to acquire.
+  string missing_value_usd = 3;
 }
 
 message DeckCard {
@@ -197,6 +214,10 @@ message DeckCardOwnership {
   // needed - checked_out_here - free, never negative.
   int32 missing = 6;
   repeated OwnedCopy copies = 7;
+  // USD price per copy used for missing copies: the preferred printing's
+  // nonfoil price, else the cheapest printing of the name. Unset when no
+  // printing has a price.
+  optional string reference_price_usd = 8;
 }
 
 message GetDeckOwnershipRequest {
@@ -207,6 +228,7 @@ message GetDeckOwnershipResponse {
   repeated DeckCardOwnership cards = 1;
   int32 total_missing = 2;
   int32 total_checked_out = 3;
+  DeckValue value = 4;
 }
 
 message CheckoutPick {

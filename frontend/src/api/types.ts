@@ -229,6 +229,16 @@ export interface Deck {
   isPublic: boolean;
   updatedAt?: string;
   commanders?: DeckCommander[];
+  // Only in the owner's deck list.
+  value?: DeckValue;
+}
+
+// USD amounts ("12.34"): owned copies at their own price, missing copies at
+// the reference price.
+export interface DeckValue {
+  totalValueUsd?: string;
+  ownedValueUsd?: string;
+  missingValueUsd?: string;
 }
 
 export interface DeckCard {
@@ -278,12 +288,16 @@ export interface DeckCardOwnership {
   checkedOutElsewhere?: number;
   missing?: number;
   copies?: OwnedCopy[];
+  // USD per copy for missing copies: the preferred printing, else the
+  // cheapest printing. Absent when no printing has a price.
+  referencePriceUsd?: string;
 }
 
 export interface DeckOwnership {
   cards?: DeckCardOwnership[];
   totalMissing?: number;
   totalCheckedOut?: number;
+  value?: DeckValue;
 }
 
 export interface DeckCheckout {
