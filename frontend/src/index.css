@@ -320,6 +320,17 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .search-match-meta { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .search-match-more { color: var(--text-muted); font-style: italic; }
 .collection-card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.collection-card .collection-value {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.page-subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.page-subtitle strong { color: var(--text); }
 .collection-card .card-desc {
   color: var(--text-muted);
   font-size: 13px;
@@ -480,6 +491,26 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   color: var(--text-muted);
   flex-shrink: 0;
   font-size: 12px;
+}
+.recent-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.recent-price {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.type-option .finish-label,
+.type-option .finish-price {
+  display: block;
+}
+.type-option .finish-price {
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 2px;
 }
 .recent-row.pending {
   opacity: 0.45;

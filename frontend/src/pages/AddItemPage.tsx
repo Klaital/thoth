@@ -16,6 +16,9 @@ import AddSealedItemForm from "../components/AddSealedItemForm";
 import BulkImportForm from "../components/BulkImportForm";
 import AddBookDvdItemForm from "../components/AddBookDvdItemForm";
 import { MOXFIELD_LINE, isBoardHeader } from "../api/deckText";
+import { formatUsd, unitPriceUsd } from "../api/price";
+import { changeItemQuantity } from "../api/quantity";
+import QuantityStepper from "../components/QuantityStepper";
 
 type AnyItem = CardItem | SealedItem | BookDvdItem;
 
@@ -68,6 +71,31 @@ function itemLabel(item: AnyItem, type: Collection["type"]): string {
   return (item as BookDvdItem).title;
 }
 
+// Quantity and, for cards, unit price on the right of a recent row. Card rows
+// always show the quantity; other item types only when it's more than one.
+// With onQuantityChange, the quantity gets +/- buttons instead.
+function RecentAmount({ quantity, item, type, onQuantityChange }: {
+  quantity: number;
+  item?: AnyItem;
+  type: Collection["type"];
+  onQuantityChange?: (id: string, delta: 1 | -1) => void;
+}) {
+  const qty = onQuantityChange && item
+    ? <QuantityStepper id={item.id} quantity={quantity} editable onQuantityChange={onQuantityChange} />
+    : <span className="recent-qty">×{quantity}</span>;
+  if (type !== "COLLECTION_TYPE_MTG_CARDS") {
+    return quantity > 1 || onQuantityChange ? qty : null;
+  }
+  const card = item as CardItem | undefined;
+  const unit = card ? unitPriceUsd(card.pricesJson, card.foilTreatment) : null;
+  return (
+    <span className="recent-amount">
+      {qty}
+      {unit !== null && <span className="recent-price" title="Price per card">{formatUsd(unit)} ea</span>}
+    </span>
+  );
+}
+
 export default function AddItemPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -79,6 +107,8 @@ export default function AddItemPage() {
   const [bulkLanguage, setBulkLanguage] = useState("en");
   // Lines of the latest bulk import, shown above the other recent items.
   const [bulkEntries, setBulkEntries] = useState<BulkImportEntry[]>([]);
+  // Why the last +/- on a recent item was refused.
+  const [quantityError, setQuantityError] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch(`/v1/collections/${id}`)
@@ -107,6 +137,15 @@ export default function AddItemPage() {
 
   function onItemAdded() {
     setAddCount((c) => c + 1);
+  }
+
+  async function handleQuantityChange(itemId: string, delta: 1 | -1) {
+    const item = recentItems.find((i) => i.id === itemId);
+    if (!collection || !item) return;
+    const err = await changeItemQuantity(collection.type, item, delta, (id, patch) =>
+      setRecentItems((prev) => prev.map((i) => (i.id === id ? ({ ...i, ...patch } as AnyItem) : i))),
+    );
+    setQuantityError(err);
   }
 
   if (loading) return <AppLayout><p className="loading">Loading…</p></AppLayout>;
@@ -205,6 +244,7 @@ export default function AddItemPage() {
 
           <div className="recent-items-panel">
             <h2>Recently added</h2>
+            {quantityError && <p className="error-msg" role="alert">{quantityError}</p>}
             {bulkEntries.length === 0 && olderItems.length === 0 ? (
               <p className="recent-empty">Nothing yet.</p>
             ) : (
@@ -217,13 +257,13 @@ export default function AddItemPage() {
                       {e.error && <span className="recent-error">{e.error}</span>}
                       {e.warning && <span className="recent-warning">{e.warning}</span>}
                     </div>
-                    {e.quantity > 1 && <span className="recent-qty">×{e.quantity}</span>}
+                    <RecentAmount quantity={e.quantity} item={e.item as AnyItem | undefined} type={collection.type} />
                   </li>
                 ))}
                 {olderItems.map((item) => (
                   <li key={item.id} className="recent-row">
                     {itemLabel(item, collection.type)}
-                    {item.quantity > 1 && <span className="recent-qty">×{item.quantity}</span>}
+                    <RecentAmount quantity={item.quantity} item={item} type={collection.type} onQuantityChange={handleQuantityChange} />
                   </li>
                 ))}
               </ol>

@@ -11,6 +11,23 @@ WHERE name LIKE CONCAT('%', ?, '%')
 ORDER BY name
 LIMIT 20;
 
+-- A numeric search matches collector numbers exactly and names containing
+-- the number (some card names are numeric); collector-number hits sort first.
+-- name: SearchScryfallCardsByNumberOrName :many
+SELECT * FROM scryfall_cards
+WHERE collector_number = sqlc.arg('number')
+   OR name LIKE CONCAT('%', sqlc.arg('number'), '%')
+ORDER BY (collector_number = sqlc.arg('number')) DESC, name, set_code
+LIMIT 20;
+
+-- name: SearchScryfallCardsByNumberOrNameInSet :many
+SELECT * FROM scryfall_cards
+WHERE set_code = sqlc.arg('set_code')
+  AND (collector_number = sqlc.arg('number')
+       OR name LIKE CONCAT('%', sqlc.arg('number'), '%'))
+ORDER BY (collector_number = sqlc.arg('number')) DESC, name
+LIMIT 20;
+
 -- name: GetScryfallCardByID :one
 SELECT * FROM scryfall_cards WHERE id = ? LIMIT 1;
 

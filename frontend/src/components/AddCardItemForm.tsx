@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/auth";
-import { LANGUAGE_OPTIONS } from "../api/types";
+import { formatUsd, unitPriceUsd } from "../api/price";
+import { FoilTreatment, LANGUAGE_OPTIONS } from "../api/types";
 
 interface Props {
   collectionId: number;
@@ -14,11 +15,12 @@ interface ScryfallCard {
   setCode: string;
   collectorNumber: string;
   imageUri: string;
+  pricesJson?: string;
   foil: boolean;
   nonfoil: boolean;
 }
 
-const FOIL_OPTIONS = [
+const FOIL_OPTIONS: { value: FoilTreatment; label: string; available: (c: ScryfallCard) => boolean }[] = [
   { value: "FOIL_TREATMENT_NONFOIL", label: "Non-foil", available: (c: ScryfallCard) => c.nonfoil },
   { value: "FOIL_TREATMENT_FOIL",    label: "Foil",     available: (c: ScryfallCard) => c.foil },
   { value: "FOIL_TREATMENT_ETCHED",  label: "Etched",   available: (c: ScryfallCard) => c.foil },
@@ -43,9 +45,31 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
+
+  // Keep the cursor where the next keystroke goes: the search box on first
+  // render, after a card is added and after "Change"; the quantity once a card
+  // is picked, so Enter adds it.
+  useEffect(() => {
+    if (selected) {
+      quantityRef.current?.focus();
+      quantityRef.current?.select();
+    } else {
+      searchRef.current?.focus();
+    }
+  }, [selected]);
+
+  function selectCard(card: ScryfallCard) {
+    setSelected(card);
+    setFoil(defaultFoilTreatment(card));
+    setLastAdded(null);
+  }
 
   async function handleSearch() {
-    if (query.trim().length < 2) return;
+    // Names need two characters; a collector number can be a single digit.
+    const q = query.trim();
+    if (q.length < 2 && !/^\d+$/.test(q)) return;
     setLastAdded(null);
     setSearching(true);
     setResults([]);
@@ -54,7 +78,10 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
       if (setCode.trim()) params.set("setCode", setCode.trim().toLowerCase());
       const resp = await apiFetch(`/v1/scryfall/search?${params}`);
       const data = await resp.json();
-      setResults(data.cards ?? []);
+      const cards: ScryfallCard[] = data.cards ?? [];
+      setResults(cards);
+      // Only one match: skip the pick list. "Change" goes back to it.
+      if (cards.length === 1) selectCard(cards[0]);
     } finally {
       setSearching(false);
     }
@@ -124,10 +151,11 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
               <div style={{ display: "flex", gap: 8 }}>
                 <input
                   id="card-search"
+                  ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleSearch())}
-                  placeholder="Name…"
+                  placeholder="Name or collector #…"
                 />
                 <button type="button" className="btn-sm" onClick={handleSearch} disabled={searching} style={{ flexShrink: 0 }}>
                   {searching ? "…" : "Search"}
@@ -143,7 +171,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
                   key={card.id}
                   type="button"
                   className="type-option"
-                  onClick={() => { setSelected(card); setFoil(defaultFoilTreatment(card)); setLastAdded(null); }}
+                  onClick={() => selectCard(card)}
                   style={{ display: "flex", alignItems: "center", gap: 12 }}
                 >
                   {card.imageUri && (
@@ -190,6 +218,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
               <div style={{ display: "flex", gap: 8 }}>
                 {FOIL_OPTIONS.map((o) => {
                   const enabled = selected ? o.available(selected) : true;
+                  const price = unitPriceUsd(selected.pricesJson, o.value);
                   return (
                     <button
                       key={o.value}
@@ -199,7 +228,11 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
                       disabled={!enabled}
                       style={{ flex: 1 }}
                     >
-                      {o.label}
+                      <span className="finish-label">{o.label}</span>
+                      {enabled && " "}
+                      {enabled && (
+                        <span className="finish-price">{price !== null ? formatUsd(price) : "—"}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -220,6 +253,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
             <label htmlFor="quantity">Quantity</label>
             <input
               id="quantity"
+              ref={quantityRef}
               type="number"
               min={1}
               value={quantity}

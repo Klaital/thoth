@@ -179,6 +179,8 @@ export interface Collection {
   isPublic: boolean;
   // Each user has one default card collection; it can't be deleted.
   isDefault?: boolean;
+  // Market value in USD ("12.34") of an MTG card collection; absent for other types.
+  totalValueUsd?: string;
 }
 
 export const COLLECTION_TYPE_LABELS: Record<CollectionType, string> = {
