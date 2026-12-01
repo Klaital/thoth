@@ -90,8 +90,9 @@ test("a fully owned card isn't marked, and no price shows without one", async ()
   };
   renderDeck();
 
-  const row = (await screen.findByText("City of Brass")).closest(".item-row")!;
+  // Ownership loads after the card list, so wait for it before checking the row.
+  expect((await screen.findByText("$0.00 to buy")).className).toBe("deck-value-owned");
+  const row = screen.getByText("City of Brass").closest(".item-row")!;
   expect(row.classList.contains("deck-row-short")).toBe(false);
   expect(row.textContent).not.toContain("$");
-  expect(screen.getByText("$0.00 to buy").className).toBe("deck-value-owned");
 });
