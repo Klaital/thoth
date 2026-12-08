@@ -15,6 +15,15 @@ function cardItem(id: string, cardName: string, quantity: number, foilTreatment:
   };
 }
 
+// The printing of recent item 10 (Lightning Bolt, added as foil), and of item 11.
+const boltPrinting = {
+  id: "sc-10", name: "Lightning Bolt", setCode: "m10", collectorNumber: "10", imageUri: "",
+  foil: true, nonfoil: true, pricesJson: JSON.stringify({ usd: "1.50", usd_foil: "4.25" }),
+};
+const shockPrinting = { ...boltPrinting, id: "sc-11", name: "Shock", collectorNumber: "11" };
+// What the scryfall search returns; tests swap it out.
+let searchCards: object[];
+
 // Server's response to PATCH /v1/cards/:id; tests swap it out.
 let patchResponse: (body: { quantity: number; notes: string }) => Response;
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -25,7 +34,11 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return Response.json({ items: [
       cardItem("10", "Lightning Bolt", 3, "FOIL_TREATMENT_FOIL", { usd: "1.50", usd_foil: "4.25" }),
       cardItem("11", "Shock", 1, "FOIL_TREATMENT_NONFOIL", { usd: null }),
+      cardItem("12", "Opt", 2, "FOIL_TREATMENT_NONFOIL", { usd: "1.00" }),
     ] });
+  }
+  if (url.startsWith("/v1/scryfall/search")) {
+    return Response.json({ cards: searchCards });
   }
   if (url.startsWith("/v1/cards/") && init?.method === "PATCH") {
     return patchResponse(JSON.parse(init.body as string));
@@ -37,6 +50,7 @@ beforeEach(() => {
   localStorage.clear();
   setTokens(token, "r");
   fetchMock.mockClear();
+  searchCards = [boltPrinting];
   patchResponse = (body) =>
     Response.json({ item: cardItem("10", "Lightning Bolt", body.quantity, "FOIL_TREATMENT_FOIL", { usd_foil: "4.25" }) });
   vi.stubGlobal("fetch", fetchMock);
@@ -108,4 +122,67 @@ test("a refused change is rolled back and explained", async () => {
 
   expect((await screen.findByRole("alert")).textContent).toMatch(/checked out/);
   expect(within(row("Lightning Bolt")).getByText("3")).toBeTruthy();
+});
+
+test("cards worth more than $1.00 each are marked valuable", async () => {
+  const row = await renderPage();
+
+  const boltPrice = within(row("Lightning Bolt")).getByText("$4.25 ea");
+  expect(boltPrice.classList.contains("valuable")).toBe(true);
+  expect(boltPrice.querySelector("svg.coin-icon")).not.toBeNull();
+
+  // Exactly $1.00 isn't more than $1.00.
+  const optPrice = within(row("Opt")).getByText("$1.00 ea");
+  expect(optPrice.classList.contains("valuable")).toBe(false);
+  expect(optPrice.querySelector("svg")).toBeNull();
+});
+
+test("recent rows of the printing and finish being added are highlighted", async () => {
+  await renderPage();
+  const recent = () => within(screen.getByRole("heading", { name: "Recently added" }).parentElement!);
+  const boltRow = () => recent().getByText(/Lightning Bolt/).closest("li")!;
+  const highlighted = () => document.querySelectorAll(".recent-row.dupe").length;
+
+  fireEvent.change(screen.getByLabelText("Card name"), { target: { value: "bolt" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  // Single match is picked straight away, as non-foil: the foil copy isn't a dupe.
+  await screen.findByRole("button", { name: "Add to collection" });
+  expect(highlighted()).toBe(0);
+
+  fireEvent.click(screen.getByRole("button", { name: /^Foil/ }));
+  await waitFor(() => expect(boltRow().classList.contains("dupe")).toBe(true));
+  expect(highlighted()).toBe(1);
+
+  // Going back to the search clears it.
+  fireEvent.click(screen.getByRole("button", { name: "Change" }));
+  await waitFor(() => expect(highlighted()).toBe(0));
+});
+
+test("hovering a search result highlights that printing in any finish", async () => {
+  searchCards = [boltPrinting, shockPrinting];
+  await renderPage();
+  const recentRow = (name: string) =>
+    within(screen.getByRole("heading", { name: "Recently added" }).parentElement!).getByText(new RegExp(name)).closest("li")!;
+  const highlighted = () => document.querySelectorAll(".recent-row.dupe").length;
+
+  fireEvent.change(screen.getByLabelText("Card name"), { target: { value: "light" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const boltResult = await screen.findByRole("button", { name: /Lightning Bolt/ });
+
+  // Bolt was added as foil; hovering its printing still finds it.
+  fireEvent.mouseEnter(boltResult);
+  await waitFor(() => expect(recentRow("Lightning Bolt").classList.contains("dupe")).toBe(true));
+  expect(highlighted()).toBe(1);
+
+  fireEvent.mouseLeave(boltResult);
+  await waitFor(() => expect(highlighted()).toBe(0));
+
+  fireEvent.mouseEnter(screen.getByRole("button", { name: /Shock/ }));
+  await waitFor(() => expect(recentRow("Shock").classList.contains("dupe")).toBe(true));
+
+  // Picking a card drops the hover; the picked finish (non-foil) decides.
+  fireEvent.click(screen.getByRole("button", { name: /Shock/ }));
+  await screen.findByRole("button", { name: "Add to collection" });
+  expect(recentRow("Shock").classList.contains("dupe")).toBe(true);
+  expect(highlighted()).toBe(1);
 });

@@ -9,6 +9,7 @@
   --accent: #6c8aff;
   --accent-hover: #8ba0ff;
   --danger: #ff5f5f;
+  --gold: #f2c14e;
   --radius: 8px;
   --font: system-ui, -apple-system, sans-serif;
 }
@@ -509,6 +510,19 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   font-weight: 600;
   color: var(--text);
 }
+.recent-price.valuable {
+  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.coin-icon {
+  flex-shrink: 0;
+}
+.recent-row.dupe {
+  border-color: var(--accent);
+  background: rgba(108, 138, 255, 0.14);
+}
 .type-option .finish-label,
 .type-option .finish-price {
   display: block;
@@ -584,6 +598,30 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+.search-result {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.scryfall-link {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.scryfall-link:hover {
+  text-decoration: none;
+}
+.card-preview {
+  position: fixed;
+  z-index: 1000;
+  width: 336px;
+  height: 468px;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
 }
 .card-thumb {
   width: 40px;

@@ -11,7 +11,7 @@ import {
   BulkImportEntry,
 } from "../api/types";
 import AppLayout from "../components/AppLayout";
-import AddCardItemForm from "../components/AddCardItemForm";
+import AddCardItemForm, { Printing } from "../components/AddCardItemForm";
 import AddSealedItemForm from "../components/AddSealedItemForm";
 import BulkImportForm from "../components/BulkImportForm";
 import AddBookDvdItemForm from "../components/AddBookDvdItemForm";
@@ -23,6 +23,9 @@ import QuantityStepper from "../components/QuantityStepper";
 type AnyItem = CardItem | SealedItem | BookDvdItem;
 
 const RECENT_LIMIT = 20;
+
+// Cards worth more than this each are marked as valuable in the recent list.
+const VALUABLE_USD = 1;
 
 const SEALED_BULK_PLACEHOLDER = `Reality Fracture Play Booster Display
 Reality Fracture Collector Booster Display
@@ -55,6 +58,24 @@ function describeCardLine(line: string): { label: string; quantity: number } | n
 
 function sortedNewestFirst(items: AnyItem[]): AnyItem[] {
   return [...items].sort((a, b) => Number(BigInt(b.id) - BigInt(a.id)));
+}
+
+// Whether a recent item is the same printing as the card being added, and the
+// same finish once one has been chosen.
+function isSamePrinting(item: AnyItem | undefined, printing: Printing | null): boolean {
+  if (!item || !printing) return false;
+  const c = item as CardItem;
+  return c.scryfallCardId === printing.scryfallCardId
+    && (printing.foilTreatment === undefined || c.foilTreatment === printing.foilTreatment);
+}
+
+function CoinIcon() {
+  return (
+    <svg className="coin-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+      <circle cx="8" cy="8" r="7" fill="currentColor" />
+      <circle cx="8" cy="8" r="4.5" fill="none" stroke="var(--surface)" strokeWidth="1.2" />
+    </svg>
+  );
 }
 
 function itemLabel(item: AnyItem, type: Collection["type"]): string {
@@ -91,7 +112,13 @@ function RecentAmount({ quantity, item, type, onQuantityChange }: {
   return (
     <span className="recent-amount">
       {qty}
-      {unit !== null && <span className="recent-price" title="Price per card">{formatUsd(unit)} ea</span>}
+      {unit !== null && (unit > VALUABLE_USD ? (
+        <span className="recent-price valuable" title="Valuable card: price per card">
+          <CoinIcon />{formatUsd(unit)} ea
+        </span>
+      ) : (
+        <span className="recent-price" title="Price per card">{formatUsd(unit)} ea</span>
+      ))}
     </span>
   );
 }
@@ -109,6 +136,9 @@ export default function AddItemPage() {
   const [bulkEntries, setBulkEntries] = useState<BulkImportEntry[]>([]);
   // Why the last +/- on a recent item was refused.
   const [quantityError, setQuantityError] = useState<string | null>(null);
+  // The printing and finish being added in the single-card form; recent rows
+  // of the same printing are highlighted so dupes can be shelved together.
+  const [addingPrinting, setAddingPrinting] = useState<Printing | null>(null);
 
   useEffect(() => {
     apiFetch(`/v1/collections/${id}`)
@@ -156,6 +186,10 @@ export default function AddItemPage() {
   // Items from the latest bulk import are already listed via bulkEntries.
   const bulkItemIds = new Set(bulkEntries.flatMap((e) => (e.item ? [(e.item as AnyItem).id] : [])));
   const olderItems = recentItems.filter((i) => !bulkItemIds.has(i.id)).slice(0, RECENT_LIMIT);
+
+  function dupeClass(item: AnyItem | undefined): string {
+    return collection!.type === "COLLECTION_TYPE_MTG_CARDS" && isSamePrinting(item, addingPrinting) ? " dupe" : "";
+  }
 
   function switchMode(bulk: boolean) {
     setBulkMode(bulk);
@@ -214,7 +248,12 @@ export default function AddItemPage() {
                   onItemAdded={onItemAdded}
                 />
               ) : (
-                <AddCardItemForm collectionId={collectionId} onDone={onSuccess} onItemAdded={onItemAdded} />
+                <AddCardItemForm
+                  collectionId={collectionId}
+                  onDone={onSuccess}
+                  onItemAdded={onItemAdded}
+                  onPrintingChange={setAddingPrinting}
+                />
               )
             )}
             {collection.type === "COLLECTION_TYPE_MTG_SEALED" && (
@@ -250,7 +289,10 @@ export default function AddItemPage() {
             ) : (
               <ol className="recent-list">
                 {bulkEntries.map((e) => (
-                  <li key={`bulk-${e.lineNumber}`} className={`recent-row ${e.status}`}>
+                  <li
+                    key={`bulk-${e.lineNumber}`}
+                    className={`recent-row ${e.status}${dupeClass(e.item as AnyItem | undefined)}`}
+                  >
                     {e.status === "failed" && <span className="recent-failed-mark" aria-label="Failed">✕</span>}
                     <div className="recent-info">
                       <span>{e.item ? itemLabel(e.item as AnyItem, collection.type) : e.label}</span>
@@ -261,7 +303,7 @@ export default function AddItemPage() {
                   </li>
                 ))}
                 {olderItems.map((item) => (
-                  <li key={item.id} className="recent-row">
+                  <li key={item.id} className={`recent-row${dupeClass(item)}`}>
                     {itemLabel(item, collection.type)}
                     <RecentAmount quantity={item.quantity} item={item} type={collection.type} onQuantityChange={handleQuantityChange} />
                   </li>

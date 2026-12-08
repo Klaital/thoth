@@ -14,6 +14,7 @@ import { errorMessage } from "../api/errors";
 import { formatUsd, parsePrice } from "../api/price";
 import { Deck, DeckCardOwnership, DeckOwnership } from "../api/types";
 import AppLayout from "../components/AppLayout";
+import CardImage from "../components/CardImage";
 
 // Check-out wizard (TH-17): choose which owned copies to pull, tick them off
 // box by box while pulling, then record the ones that were pulled. Nothing
@@ -168,7 +169,7 @@ export default function DeckCheckoutPage() {
                         checked={pulled.has(l.copy.collectionCardId)}
                         onChange={() => togglePulled(l.copy.collectionCardId)}
                       />
-                      {l.copy.imageUri && <img src={l.copy.imageUri} alt="" className="card-thumb" />}
+                      {l.copy.imageUri && <CardImage src={l.copy.imageUri} alt="" className="card-thumb" />}
                       <span className="item-info">
                         <span className="item-name">{l.quantity}× {l.cardName}</span>
                         <span className="item-meta">{describePrinting(l.copy)}</span>
@@ -216,7 +217,7 @@ function ChooseCard({ card, picks, onChange }: {
           const unitPrice = parsePrice(c.unitPriceUsd);
           return (
           <div key={c.collectionCardId} className="item-row">
-            {c.imageUri && <img src={c.imageUri} alt="" className="card-thumb" />}
+            {c.imageUri && <CardImage src={c.imageUri} alt="" className="card-thumb" />}
             <span className="item-info">
               <span className="item-name">{c.collectionName}</span>
               <span className="item-meta">

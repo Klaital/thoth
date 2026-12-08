@@ -5,6 +5,7 @@ import { describePrinting, groupCheckoutsByCollection } from "../api/checkout";
 import { errorMessage } from "../api/errors";
 import { Deck, DeckCheckout } from "../api/types";
 import AppLayout from "../components/AppLayout";
+import CardImage from "../components/CardImage";
 
 // Return wizard (TH-17): the deck's checked-out cards grouped by the box they
 // came from. Tick them off while putting them back, then confirm.
@@ -102,7 +103,7 @@ export default function DeckReturnPage() {
                   {g.lines.map((c) => (
                     <label key={c.collectionCardId} className={`item-row checklist-row${returned.has(c.collectionCardId) ? " selected" : ""}`}>
                       <input type="checkbox" checked={returned.has(c.collectionCardId)} onChange={() => toggle(c.collectionCardId)} />
-                      {c.imageUri && <img src={c.imageUri} alt="" className="card-thumb" />}
+                      {c.imageUri && <CardImage src={c.imageUri} alt="" className="card-thumb" />}
                       <span className="item-info">
                         <span className="item-name">{c.quantity}× {c.cardName}</span>
                         <span className="item-meta">{describePrinting(c)}</span>
