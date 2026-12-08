@@ -72,6 +72,7 @@ Resources:
                 Resource:
                   - !Sub arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/thoth/api
                   - !Sub arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/thoth/web
+                  - !Sub arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/thoth/vision
 
 Outputs:
   RoleArn:

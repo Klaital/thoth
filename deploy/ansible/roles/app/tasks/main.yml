@@ -21,6 +21,12 @@
     dest: /usr/local/bin/thoth-sync
     mode: "0755"
 
+- name: Install vision index script
+  ansible.builtin.template:
+    src: thoth-vision-index.sh.j2
+    dest: /usr/local/bin/thoth-vision-index
+    mode: "0755"
+
 # Runs as the deploy user (docker group) in the host's timezone. Output goes
 # to syslog: `journalctl -t thoth-sync`.
 - name: Schedule nightly scryfall sync

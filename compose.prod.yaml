@@ -32,3 +32,10 @@ services:
     image: ${ECR_REGISTRY:-813809418199.dkr.ecr.us-west-2.amazonaws.com}/thoth/api:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod,service.version=${IMAGE_TAG}
+
+  vision:
+    build: !reset null
+    image: ${ECR_REGISTRY:-813809418199.dkr.ecr.us-west-2.amazonaws.com}/thoth/vision:${IMAGE_TAG:?IMAGE_TAG is required}
+
+  vision-index:
+    image: ${ECR_REGISTRY:-813809418199.dkr.ecr.us-west-2.amazonaws.com}/thoth/vision:${IMAGE_TAG:?IMAGE_TAG is required}

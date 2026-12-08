@@ -32,6 +32,10 @@ ecr_aws_profile: thoth-ecr
 # Nightly scryfall sync (cron, host timezone): midnight.
 sync_cron_hour: "0"
 sync_cron_minute: "0"
+# After the nightly sync, also fetch changed card images and update the card
+# identification index (TH-36). Leave false until the first full image
+# download has been run by hand with thoth-vision-index (~8-10 h, ~10 GB).
+vision_nightly_index: false
 # GitHub Actions' deploy key. It is pinned to thoth-deploy via a forced
 # command, so it can't open a shell. Private half is the DEPLOY_SSH_KEY secret.
 ci_deploy_pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILkll95gmq9kg4CfLJZWbMKa4ZQ1mahGgKU17gDvmH0b github-actions@Klaital/thoth deploy

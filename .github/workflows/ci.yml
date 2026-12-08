@@ -73,6 +73,16 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max
 
+      # Card identification service (vision/): pytest with the real pinned
+      # models, which are fetched once and then cached with the layers.
+      - name: Vision tests
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: test-vision
+          cache-from: type=gha,scope=vision
+          cache-to: type=gha,scope=vision,mode=max
+
   build:
     name: build (${{ matrix.target }})
     needs: test
@@ -90,6 +100,8 @@ jobs:
             cache: go
           - target: web
             cache: web
+          - target: vision
+            cache: vision
     steps:
       - uses: actions/checkout@v7
 

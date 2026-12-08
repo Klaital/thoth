@@ -37,6 +37,14 @@ Use `go fmt` to format the code.
 
 Data for the cards will be periodically loaded from Scryfall's bulk data APIs. (we'll need a client library for that, too)
 
+## Card identification (TH-36)
+
+Cards can be identified from a photo, for adding them by holding a card up to a webcam.
+- An internal Python service, `vision/` (compose service `vision`), embeds the photo with an ONNX image model. It then re-ranks the closest printings by keypoint matching against locally stored card images.
+- The Go API (`CardIdentificationService`) is its only client. It adds auth and catalog data.
+- The site still hotlinks Scryfall images for display. The local copies (`card-images` volume) are unmodified originals, downloaded politely: sequentially, at least 200 ms apart, and only when Scryfall changes an image's URL. They're kept so they could be served later.
+- See `vision/README.md` and `docs/plans/TH-36-card-vision.md`.
+
 ## Observability
 
 OpenTelemetry, exported over OTLP/HTTP to Grafana Cloud (free tier). Off unless

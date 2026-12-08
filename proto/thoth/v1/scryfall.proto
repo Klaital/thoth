@@ -16,6 +16,10 @@ message ScryfallCard {
   string prices_json = 6;
   bool foil = 7;
   bool nonfoil = 8;
+  // Second face's image for double-faced cards (TH-37); empty otherwise.
+  string image_uri_back = 9;
+  // Printings that share an illustration have the same art (TH-37).
+  string illustration_id = 10;
 }
 
 message SearchCardsRequest {

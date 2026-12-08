@@ -2,6 +2,7 @@
 #
 #   docker compose up -d --build          # local, http://localhost:8080
 #   docker compose run --rm sync          # run the scryfall sync job
+#   docker compose run --rm vision-index  # fetch new/changed card images, then index them
 #
 # This file is shared by every environment. Local runs also auto-load
 # compose.override.yaml, which adds the MySQL container. Prod uses a hosted
@@ -38,6 +39,10 @@ services:
       - --http-addr=:8080
       - --grpc-addr=:9090
       - --frontend-url=${FRONTEND_URL:-http://localhost:8080}
+    environment:
+      # Card identification service (TH-36). If it's down, identify calls fail
+      # with "unavailable"; nothing else depends on it.
+      VISION_URL: http://vision:8090
     volumes:
       - scryfall-cache:/var/cache/thoth
     # DB_DSN comes from the env file: locally the db container (see
@@ -55,5 +60,47 @@ services:
     volumes:
       - scryfall-cache:/var/cache/thoth
 
+  # Card identification service (TH-36). Internal only: no published ports;
+  # the api calls it over the compose network.
+  vision:
+    build:
+      context: .
+      target: vision
+    image: thoth-vision
+    restart: unless-stopped
+    command: ["serve", "--port=8090"]
+    # DINOv2-small (~90 MB) + the index as float32 (~175 MB for 115k faces) + the
+    # re-rank feature cache (~130 MB) + Python.
+    mem_limit: 1536m
+    volumes:
+      - card-images:/data/card-images:ro
+      - vision-data:/data/vision
+
+  # Fetch new/changed card images from Scryfall (sequential, >=200 ms apart,
+  # only when Scryfall changed an image's URL), then embed them into the index.
+  # Reads the bulk file the sync job caches. `docker compose run --rm vision-index`
+  # Pass flags through: `docker compose run --rm vision-index --dry-run`.
+  # Flags go to fetch-images only; with --dry-run the index step is skipped.
+  vision-index:
+    image: thoth-vision
+    profiles: ["tools"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        thoth-vision fetch-images "$$@" || exit
+        case " $$* " in *" --dry-run "*) exit 0 ;; esac
+        exec thoth-vision index
+      - vision-index
+    command: []
+    volumes:
+      - scryfall-cache:/var/cache/thoth:ro
+      - card-images:/data/card-images
+      - vision-data:/data/vision
+
 volumes:
   scryfall-cache:
+  # Unmodified Scryfall card images ({scryfall_id}/{face}.jpg + manifest.jsonl),
+  # ~9-10 GB when complete. Kept so the site could serve them later.
+  card-images:
+  vision-data:

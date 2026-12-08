@@ -22,6 +22,17 @@ if [[ ! -s DEPLOYED ]]; then
 fi
 
 export IMAGE_TAG="$(< DEPLOYED)" THOTH_ENV_FILE=.env.prod
+compose=(docker compose --env-file .env.prod -f compose.yaml -f compose.prod.yaml)
 echo "==> Syncing scryfall data with thoth/api:$IMAGE_TAG"
-exec docker compose --env-file .env.prod -f compose.yaml -f compose.prod.yaml \
-    run --rm -T sync
+"${compose[@]}" run --rm -T sync
+
+{% if vision_nightly_index %}
+# Card identification (TH-36): download only the images Scryfall changed or
+# added (sequential, >=200 ms apart), then embed them. Same lock as the sync,
+# so it never overlaps a sync or a manual thoth-vision-index run.
+echo "==> Updating card images and the vision index with thoth/vision:$IMAGE_TAG"
+"${compose[@]}" run --rm -T vision-index
+{% else %}
+# Nightly vision indexing is off (vision_nightly_index in group_vars). Run the
+# first full image download by hand: thoth-vision-index
+{% endif %}

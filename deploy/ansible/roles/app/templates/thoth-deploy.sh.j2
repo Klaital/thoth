@@ -41,7 +41,7 @@ aws ecr get-login-password --profile {{ ecr_aws_profile }} --region {{ aws_regio
     | docker login --username AWS --password-stdin {{ ecr_registry }}
 
 echo "==> Pulling $tag"
-"${compose[@]}" pull web api
+"${compose[@]}" pull web api vision
 
 echo "==> Starting"
 "${compose[@]}" up -d --remove-orphans

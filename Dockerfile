@@ -7,6 +7,8 @@
 #   target "dev" -> devcontainer toolchain (Go, Node, buf, sqlc, air, lint)
 #   targets "test-go" / "test-web" -> CI checks (vet + tests, tsc + eslint)
 #   target "test-integration" -> DB integration tests, run via compose.test.yaml
+#   target "vision" -> card identification service + image/index jobs (TH-36)
+#   target "test-vision" -> CI checks for vision/ (pytest, with the real models)
 #
 # Generated code (buf + sqlc) is gitignored, so it's produced in the "codegen"
 # stage and shared by both the Go and frontend builds.
@@ -16,6 +18,7 @@ ARG NODE_VERSION=24
 ARG NGINX_VERSION=1.29
 ARG BUF_VERSION=1.73.0
 ARG SQLC_VERSION=1.30.0
+ARG PYTHON_VERSION=3.12
 
 FROM bufbuild/buf:${BUF_VERSION} AS buf
 FROM sqlc/sqlc:${SQLC_VERSION} AS sqlc
@@ -152,3 +155,42 @@ COPY docker/nginx/http.conf /etc/nginx/conf.d/default.conf
 COPY docker/nginx/tls.conf.template /etc/nginx/thoth/tls.conf.template
 COPY --chmod=755 docker/nginx/40-thoth-tls.sh /docker-entrypoint.d/40-thoth-tls.sh
 COPY --from=web-build /src/frontend/dist/ /usr/share/nginx/html/
+
+# ---------------------------------------------------------------------------
+# Card identification (vision/). Python because indexing, serving and
+# evaluation share one image-preprocessing path; see vision/README.md.
+#
+# The ONNX models are pinned by Hugging Face revision + sha256 and baked into
+# the image, so the running service never downloads anything.
+# ---------------------------------------------------------------------------
+FROM python:${PYTHON_VERSION}-slim-bookworm AS vision-base
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+COPY vision/pyproject.toml ./
+COPY vision/thoth_vision/ thoth_vision/
+RUN --mount=type=cache,target=/root/.cache/pip pip install .
+
+FROM vision-base AS vision-models
+RUN --mount=type=cache,target=/root/.cache/thoth-models \
+    thoth-vision fetch-model --all --model-dir /root/.cache/thoth-models \
+    && install -D -m 0644 -t /models /root/.cache/thoth-models/*.onnx
+
+FROM vision-base AS test-vision
+RUN --mount=type=cache,target=/root/.cache/pip pip install pytest
+COPY --from=vision-models /models /models
+COPY vision/tests/ tests/
+RUN THOTH_VISION_MODEL_DIR=/models python -m pytest -q tests
+
+FROM vision-base AS vision
+COPY --from=vision-models /models /models
+# Same uid as the api image (distroless nonroot), so both can share the
+# scryfall-cache volume. The data dirs are pre-created so named volumes
+# mounted there inherit this ownership.
+RUN useradd --uid 65532 --no-create-home --shell /usr/sbin/nologin nonroot \
+    && mkdir -p /data/card-images /data/vision \
+    && chown -R 65532:65532 /data
+USER 65532
+ENV THOTH_VISION_MODEL_DIR=/models THOTH_CARD_IMAGES=/data/card-images THOTH_VISION_DATA=/data/vision
+EXPOSE 8090
+ENTRYPOINT ["thoth-vision"]
+CMD ["serve", "--port=8090"]

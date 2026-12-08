@@ -1,4 +1,4 @@
-.PHONY: proto sqlc build build-sync frontend lint dev test install-tools up down logs sync deploy provision db-dump test-integration test-integration-docker
+.PHONY: proto sqlc build build-sync frontend lint dev test install-tools up down logs sync deploy provision db-dump test-integration test-integration-docker test-vision test-vision-docker vision-index vision-identify vision-compare-up vision-compare-down
 
 BIN     := bin/server
 BIN_SYNC := bin/sync
@@ -82,6 +82,42 @@ test-integration-docker:
 ## Run the scryfall sync job in a container
 sync:
 	$(COMPOSE) run --rm sync
+
+## --- Card identification (vision/, TH-36) --------------------------------
+
+## Vision tests on the host. Needs a venv with `pip install -e 'vision[test]'`;
+## the model tests are skipped unless THOTH_VISION_MODEL_DIR holds the models
+## (`thoth-vision fetch-model --all --model-dir vision/models`).
+VISION_PY ?= python3
+VISION_MODELS ?= models
+test-vision:
+	cd vision && THOTH_VISION_MODEL_DIR=$(VISION_MODELS) $(VISION_PY) -m pytest -q
+
+## Vision tests in Docker with the real models, as CI runs them
+test-vision-docker:
+	docker buildx build --target test-vision .
+
+## Fetch new/changed card images from Scryfall (sequential, >=200 ms apart),
+## then update the index. The first run downloads every image: ~8-10 h, ~10 GB.
+## Pass flags with ARGS, e.g. ARGS=--dry-run or ARGS="--limit 200".
+vision-index:
+	$(COMPOSE) run --rm vision-index $(ARGS)
+
+## Identify card photos with the local index: make vision-identify PHOTOS=~/card-photos
+## (a folder or a single file). Prints the top matches with names; no API or login.
+PHOTOS ?= photos
+vision-identify:
+	$(COMPOSE) run --rm -v "$(abspath $(PHOTOS)):/photos:ro" --entrypoint thoth-vision vision-index identify /photos $(ARGS)
+
+## TEMPORARY (TH-36): webcam page comparing every indexed model side by side,
+## on http://localhost:8091. Tear down per vision/thoth_vision/compare.py.
+COMPOSE_COMPARE := $(COMPOSE) -f compose.yaml -f compose.vision-compare.yaml
+vision-compare-up:
+	$(COMPOSE_COMPARE) up -d vision-compare
+	@echo "open http://localhost:8091"
+
+vision-compare-down:
+	$(COMPOSE_COMPARE) rm -sf vision-compare
 
 ## Deploy (or roll back to) an already-built release. CI does this on every
 ## merge to main; use this for rollbacks. TAG must be a commit whose images CI

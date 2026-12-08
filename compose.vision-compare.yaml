@@ -1,0 +1,19 @@
+# TEMPORARY (TH-36): side-by-side model comparison page for local webcam
+# testing. See vision/thoth_vision/compare.py for what it does and how to tear
+# it down. Local only: published on 127.0.0.1, never loaded in prod.
+#
+#   make vision-compare-up     # http://localhost:8091
+#   make vision-compare-down
+
+services:
+  vision-compare:
+    image: thoth-vision
+    command: ["compare-page", "--port=8091"]
+    ports:
+      - "127.0.0.1:8091:8091"
+    # Both models (~440 MB) + both indexes + the re-rank feature cache.
+    mem_limit: 2g
+    volumes:
+      - scryfall-cache:/var/cache/thoth:ro
+      - card-images:/data/card-images:ro
+      - vision-data:/data/vision   # labelled photos go to samples/

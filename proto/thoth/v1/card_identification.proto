@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package thoth.v1;
+
+import "google/api/annotations.proto";
+import "thoth/v1/scryfall.proto";
+
+option go_package = "github.com/klaital/thoth/internal/gen/thoth/v1;thothv1";
+
+// Card identification from a photo (Jira epic TH-36). The API forwards the
+// image to the internal vision service, then groups and enriches its matches.
+
+message IdentifyCardRequest {
+  // A JPEG, PNG or WebP of the card, ideally cropped to it (e.g. the Scan
+  // page's guide box). At most 3 MB. Base64 in the JSON gateway.
+  bytes image = 1;
+  // Distinct artworks to return (default 5, max 10).
+  int32 max_candidates = 2;
+}
+
+message CardCandidate {
+  // The printing whose image matched best within this artwork group.
+  ScryfallCard card = 1;
+  // Which face of `card` matched: 0 = front, 1 = back.
+  int32 face = 2;
+  // Embedding cosine similarity, roughly 0..1. Not comparable across models.
+  double score = 3;
+  // Geometric keypoint matches against the stored image; more is surer.
+  int32 inliers = 4;
+  // True when the geometric check confirmed the match (inliers above the
+  // service's threshold). An unverified top candidate is only a guess.
+  bool verified = 5;
+  // Other printings with the same illustration (same art), newest set first.
+  // A webcam usually can't tell these apart, so the UI offers them.
+  repeated ScryfallCard alternates = 6;
+}
+
+message ImagePoint {
+  float x = 1;
+  float y = 2;
+}
+
+message IdentifyCardResponse {
+  // Best first. Empty when nothing matched.
+  repeated CardCandidate candidates = 1;
+  // Corners of the top candidate's card in the submitted image (TL, TR, BR,
+  // BL, in pixels), when verified; for drawing an outline in the camera UI.
+  repeated ImagePoint quad = 2;
+  // Which embedding model answered, and how many card faces it indexes.
+  string model = 3;
+  int32 index_size = 4;
+}
+
+message SaveIdentificationSampleRequest {
+  // The same image that was sent to IdentifyCard.
+  bytes image = 1;
+  // The printing the user confirmed.
+  string scryfall_card_id = 2;
+  int32 face = 3;
+  // What we suggested first, if anything (to measure top-1 accuracy).
+  string suggested_scryfall_card_id = 4;
+}
+
+message SaveIdentificationSampleResponse {}
+
+service CardIdentificationService {
+  rpc IdentifyCard(IdentifyCardRequest) returns (IdentifyCardResponse) {
+    option (google.api.http) = {
+      post: "/v1/cards/identify"
+      body: "*"
+    };
+  }
+
+  // Store a labelled photo for accuracy evaluation (TH-41). Opt-in from the UI.
+  rpc SaveIdentificationSample(SaveIdentificationSampleRequest) returns (SaveIdentificationSampleResponse) {
+    option (google.api.http) = {
+      post: "/v1/cards/identify/samples"
+      body: "*"
+    };
+  }
+}

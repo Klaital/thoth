@@ -17,7 +17,9 @@ type imageURIs struct {
 }
 
 type cardFace struct {
-	ImageURIs *imageURIs `json:"image_uris"`
+	OracleID       string     `json:"oracle_id"`
+	IllustrationID string     `json:"illustration_id"`
+	ImageURIs      *imageURIs `json:"image_uris"`
 }
 
 // RawCard is the minimal subset of fields extracted from the Scryfall bulk data file.
@@ -26,6 +28,8 @@ type RawCard struct {
 	Name            string         `json:"name"`
 	Set             string         `json:"set"`
 	CollectorNumber string         `json:"collector_number"`
+	OracleID        string         `json:"oracle_id"`
+	IllustrationID  string         `json:"illustration_id"`
 	ScryfallURI     string         `json:"scryfall_uri"`
 	ImageURIs       *imageURIs     `json:"image_uris"`
 	CardFaces       []cardFace     `json:"card_faces"`
@@ -55,6 +59,43 @@ func (c *RawCard) BestImageURI() string {
 	}
 	if len(c.CardFaces) > 0 && c.CardFaces[0].ImageURIs != nil {
 		return c.CardFaces[0].ImageURIs.Normal
+	}
+	return ""
+}
+
+// BackImageURI returns the second face's normal image for cards whose faces
+// each have their own image (transform, modal DFC, reversible), else "".
+// Split and flip cards have one image for the whole card, so no back.
+func (c *RawCard) BackImageURI() string {
+	if c.ImageURIs != nil && c.ImageURIs.Normal != "" {
+		return ""
+	}
+	if len(c.CardFaces) > 1 && c.CardFaces[1].ImageURIs != nil {
+		return c.CardFaces[1].ImageURIs.Normal
+	}
+	return ""
+}
+
+// FrontIllustrationID returns the illustration of the card's front image:
+// the top-level value, else the first face's (double-faced cards).
+func (c *RawCard) FrontIllustrationID() string {
+	if c.IllustrationID != "" {
+		return c.IllustrationID
+	}
+	if len(c.CardFaces) > 0 {
+		return c.CardFaces[0].IllustrationID
+	}
+	return ""
+}
+
+// CardOracleID returns the card's oracle id. Reversible cards have none at the
+// top level, only per face; the first face's is used.
+func (c *RawCard) CardOracleID() string {
+	if c.OracleID != "" {
+		return c.OracleID
+	}
+	if len(c.CardFaces) > 0 {
+		return c.CardFaces[0].OracleID
 	}
 	return ""
 }

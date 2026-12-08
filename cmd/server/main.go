@@ -33,6 +33,7 @@ import (
 	"github.com/klaital/thoth/internal/goupc"
 	"github.com/klaital/thoth/internal/handler"
 	"github.com/klaital/thoth/internal/telemetry"
+	"github.com/klaital/thoth/internal/vision"
 )
 
 // publicMethods bypass JWT validation.
@@ -76,6 +77,7 @@ func main() {
 	googleSec := mustEnv("GOOGLE_CLIENT_SECRET")
 	googleRedir := mustEnv("GOOGLE_REDIRECT_URL")
 	goupcKey := os.Getenv("GOUPC_API_KEY") // optional; UPC lookups disabled if empty
+	visionURL := os.Getenv("VISION_URL")   // optional; card identification disabled if empty
 
 	sqlDB, err := db.Connect(ctx, dsn)
 	if err != nil {
@@ -101,6 +103,13 @@ func main() {
 	if goupcKey != "" {
 		upcClient = goupc.New(goupcKey)
 	}
+	// A typed-nil *vision.Client in the interface would look configured.
+	cardID := handler.NewCardIdentificationHandler(queries, nil)
+	if visionURL != "" {
+		cardID = handler.NewCardIdentificationHandler(queries, vision.New(visionURL))
+	} else {
+		log.Printf("VISION_URL not set: card identification disabled")
+	}
 
 	grpcServer := grpc.NewServer(
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
@@ -114,6 +123,7 @@ func main() {
 	thothv1.RegisterSealedItemServiceServer(grpcServer, handler.NewSealedItemHandler(queries, upcClient))
 	thothv1.RegisterBookDvdItemServiceServer(grpcServer, handler.NewBookDvdItemHandler(queries))
 	thothv1.RegisterScryfallServiceServer(grpcServer, handler.NewScryfallHandler(queries))
+	thothv1.RegisterCardIdentificationServiceServer(grpcServer, cardID)
 	reflection.Register(grpcServer)
 
 	lis, err := net.Listen("tcp", *grpcAddr)
@@ -154,6 +164,9 @@ func main() {
 	}
 	if err := thothv1.RegisterScryfallServiceHandlerFromEndpoint(ctx, gwMux, *grpcAddr, dialOpts); err != nil {
 		log.Fatalf("registering scryfall gateway: %v", err)
+	}
+	if err := thothv1.RegisterCardIdentificationServiceHandlerFromEndpoint(ctx, gwMux, *grpcAddr, dialOpts); err != nil {
+		log.Fatalf("registering card identification gateway: %v", err)
 	}
 
 	oauthHandlers := handler.NewOAuthHandlers(queries, jwtSvc, googleOAuth, *frontendURL)
