@@ -13,6 +13,7 @@ import DeckValueSummary from "../components/DeckValueSummary";
 import EditableTitle from "../components/EditableTitle";
 import QuantityStepper from "../components/QuantityStepper";
 import { useAuth } from "../context/AuthContext";
+import CardImage from "../components/CardImage";
 
 const DECK_BULK_PLACEHOLDER = `Commander
 1 Atraxa, Praetors' Voice
@@ -411,7 +412,7 @@ function DeckCardRow({ card, isOwner, ownership, rowOwnership, onQuantityChange,
   const short = (rowOwnership?.missing ?? 0) > 0;
   return (
     <div className={`item-row${short ? " deck-row-short" : ""}`}>
-      {card.imageUri && <img src={card.imageUri} alt={card.cardName} className="card-thumb" />}
+      {card.imageUri && <CardImage src={card.imageUri} alt={card.cardName} className="card-thumb" />}
       <div className="item-info">
         <span className="item-name">
           {card.scryfallUri ? (

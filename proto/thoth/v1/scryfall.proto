@@ -16,6 +16,8 @@ message ScryfallCard {
   string prices_json = 6;
   bool foil = 7;
   bool nonfoil = 8;
+  // Scryfall's page for this exact printing; empty if the sync didn't record one.
+  string scryfall_uri = 9;
 }
 
 message SearchCardsRequest {

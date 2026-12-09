@@ -372,6 +372,7 @@ func ScryfallCardToProto(s db.ScryfallCard) *thothv1.ScryfallCard {
 		PricesJson:      string(s.PricesJson),
 		Foil:            s.Foil,
 		Nonfoil:         s.Nonfoil,
+		ScryfallUri:     s.ScryfallUri.String,
 	}
 }
 

@@ -1,12 +1,23 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/auth";
 import { formatUsd, unitPriceUsd } from "../api/price";
 import { FoilTreatment, LANGUAGE_OPTIONS } from "../api/types";
+import CardImage from "./CardImage";
 
 interface Props {
   collectionId: number;
   onDone: () => void;
   onItemAdded?: () => void;
+  // Told the printing under the mouse in the search results (any finish), or
+  // the printing and finish being added once a card is picked; null when there
+  // is neither (no card picked, "Change", after adding, or unmounted).
+  onPrintingChange?: (printing: Printing | null) => void;
+}
+
+export interface Printing {
+  scryfallCardId: string;
+  // Omitted when any finish of the printing matches.
+  foilTreatment?: string;
 }
 
 interface ScryfallCard {
@@ -18,6 +29,30 @@ interface ScryfallCard {
   pricesJson?: string;
   foil: boolean;
   nonfoil: boolean;
+  scryfallUri?: string;
+}
+
+// Scryfall's page for this exact printing. Cards synced without a stored link
+// fall back to Scryfall's set/number address, which redirects to the same page.
+export function scryfallPrintingUrl(card: Pick<ScryfallCard, "scryfallUri" | "setCode" | "collectorNumber">): string {
+  return card.scryfallUri
+    || `https://scryfall.com/card/${encodeURIComponent(card.setCode.toLowerCase())}/${encodeURIComponent(card.collectorNumber)}`;
+}
+
+// Opens the printing on Scryfall in a new tab, beside a result or the picked card.
+function ScryfallLink({ card }: { card: ScryfallCard }) {
+  return (
+    <a
+      href={scryfallPrintingUrl(card)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="btn-ghost scryfall-link"
+      aria-label={`View ${card.name} (${card.setCode.toUpperCase()} #${card.collectorNumber}) on Scryfall`}
+      title="View this printing on Scryfall"
+    >
+      Scryfall ↗
+    </a>
+  );
 }
 
 const FOIL_OPTIONS: { value: FoilTreatment; label: string; available: (c: ScryfallCard) => boolean }[] = [
@@ -32,7 +67,7 @@ function defaultFoilTreatment(card: ScryfallCard): string {
   return "";
 }
 
-export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: Props) {
+export default function AddCardItemForm({ collectionId, onDone, onItemAdded, onPrintingChange }: Props) {
   const [query, setQuery] = useState("");
   const [setCode, setSetCode] = useState("");
   const [results, setResults] = useState<ScryfallCard[]>([]);
@@ -61,7 +96,19 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
     }
   }, [selected]);
 
+  // The search result under the mouse (or keyboard focus).
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!onPrintingChange) return;
+    if (selectedId) onPrintingChange(foil ? { scryfallCardId: selectedId, foilTreatment: foil } : null);
+    else onPrintingChange(hoveredId ? { scryfallCardId: hoveredId } : null);
+    return () => onPrintingChange(null);
+  }, [selectedId, foil, hoveredId, onPrintingChange]);
+
   function selectCard(card: ScryfallCard) {
+    // The pick list goes away, so its buttons never see the mouse leave.
+    setHoveredId(null);
     setSelected(card);
     setFoil(defaultFoilTreatment(card));
     setLastAdded(null);
@@ -74,6 +121,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
     setLastAdded(null);
     setSearching(true);
     setResults([]);
+    setHoveredId(null);
     try {
       const params = new URLSearchParams({ query });
       if (setCode.trim()) params.set("setCode", setCode.trim().toLowerCase());
@@ -113,6 +161,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
       const addedName = selected.name;
       setSelected(null);
       setResults([]);
+      setHoveredId(null);
       setQuery("");
       setFoil("FOIL_TREATMENT_NONFOIL");
       setQuantity(1);
@@ -168,23 +217,32 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
           {results.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
               {results.map((card) => (
-                <button
+                <div
                   key={card.id}
-                  type="button"
-                  className="type-option"
-                  onClick={() => selectCard(card)}
-                  style={{ display: "flex", alignItems: "center", gap: 12 }}
+                  className="search-result"
+                  onMouseEnter={() => setHoveredId(card.id)}
+                  onMouseLeave={() => setHoveredId(null)}
                 >
-                  {card.imageUri && (
-                    <img src={card.imageUri} alt={card.name} style={{ width: 36, borderRadius: 4 }} />
-                  )}
-                  <span>
-                    <strong>{card.name}</strong>
-                    <span style={{ color: "var(--text-muted)", marginLeft: 8 }}>
-                      {card.setCode.toUpperCase()} #{card.collectorNumber}
+                  <button
+                    type="button"
+                    className="type-option"
+                    onClick={() => selectCard(card)}
+                    onFocus={() => setHoveredId(card.id)}
+                    onBlur={() => setHoveredId(null)}
+                    style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0 }}
+                  >
+                    {card.imageUri && (
+                      <CardImage src={card.imageUri} alt={card.name} style={{ width: 36, borderRadius: 4 }} />
+                    )}
+                    <span>
+                      <strong>{card.name}</strong>
+                      <span style={{ color: "var(--text-muted)", marginLeft: 8 }}>
+                        {card.setCode.toUpperCase()} #{card.collectorNumber}
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                  <ScryfallLink card={card} />
+                </div>
               ))}
             </div>
           )}
@@ -200,12 +258,13 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded }: P
         <>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, padding: "12px", background: "var(--bg)", borderRadius: "var(--radius)", border: "1px solid var(--border)" }}>
             {selected.imageUri && (
-              <img src={selected.imageUri} alt={selected.name} style={{ width: 44, borderRadius: 4 }} />
+              <CardImage src={selected.imageUri} alt={selected.name} style={{ width: 44, borderRadius: 4 }} />
             )}
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 600 }}>{selected.name}</div>
               <div style={{ color: "var(--text-muted)", fontSize: 13 }}>{selected.setCode.toUpperCase()} #{selected.collectorNumber}</div>
             </div>
+            <ScryfallLink card={selected} />
             <button type="button" className="btn-ghost" onClick={() => setSelected(null)} style={{ fontSize: 12 }}>Change</button>
           </div>
 

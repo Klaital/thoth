@@ -21,6 +21,7 @@ import QuantityStepper from "../components/QuantityStepper";
 import CheckoutNote from "../components/CheckoutNote";
 import EditableTitle from "../components/EditableTitle";
 import { useAuth } from "../context/AuthContext";
+import CardImage from "../components/CardImage";
 
 // Card collections are paged by the server; other types are listed whole.
 const PAGE_SIZE = 50;
@@ -448,7 +449,7 @@ function CardRows({ items, isOwner, selected, onToggleSelect, onRemove, onQuanti
           <div key={item.id} className={rowClass(selected, item.id)}>
             {isOwner && <SelectCheckbox id={item.id} label={item.cardName} selected={selected} onToggleSelect={onToggleSelect} />}
             {item.imageUri && (
-              <img src={item.imageUri} alt={item.cardName} className="card-thumb" />
+              <CardImage src={item.imageUri} alt={item.cardName} className="card-thumb" />
             )}
             <div className="item-info">
               <span className="item-name">

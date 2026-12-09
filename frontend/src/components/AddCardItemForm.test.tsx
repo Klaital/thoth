@@ -130,3 +130,25 @@ test("several matches still show the pick list", async () => {
   expect(await screen.findByRole("button", { name: /Shock/ })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add to collection" })).toBeNull();
 });
+
+test("each result and the picked card link to that printing on Scryfall", async () => {
+  const withUri = { ...bolt, scryfallUri: "https://scryfall.com/card/m10/146/lightning-bolt?utm_source=api" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ cards: [withUri, shock] })));
+  render(<AddCardItemForm collectionId={5} onDone={() => {}} />);
+  fireEvent.change(searchBox(), { target: { value: "bolt" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+  const boltLink = await screen.findByRole("link", { name: "View Lightning Bolt (M10 #146) on Scryfall" });
+  expect(boltLink.getAttribute("href")).toBe(withUri.scryfallUri);
+  expect(boltLink.getAttribute("target")).toBe("_blank");
+  // Without a stored link, Scryfall's set/number address for the printing.
+  expect(screen.getByRole("link", { name: "View Shock (M10 #155) on Scryfall" }).getAttribute("href"))
+    .toBe("https://scryfall.com/card/m10/155");
+
+  // The link isn't part of the tile, so following it doesn't pick the card.
+  fireEvent.click(boltLink);
+  expect(screen.queryByRole("button", { name: "Add to collection" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: /Lightning Bolt/ }));
+  expect(screen.getByRole("link", { name: /Lightning Bolt.*on Scryfall/ }).getAttribute("href")).toBe(withUri.scryfallUri);
+});
