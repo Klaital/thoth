@@ -68,11 +68,26 @@ message ListCardItemsRequest {
   // 1-based page number; values below 1 mean the first page. Ignored when
   // page_size is 0.
   int32 page = 3;
+
+  // Filters; an empty field leaves that filter off. Rows must match all of
+  // them. Case-insensitive part of the card name, at least 2 characters.
+  string name_query = 4;
+  // Exact set code ("mh2") and collector number ("259"). The number may be
+  // given without a set code.
+  string set_code = 5;
+  string collector_number = 6;
+  // Language code, as in CardItem.language.
+  string language = 7;
+  // Inclusive bounds on the USD price of one copy in its finish ("1.00").
+  // Cards without a price never match a bound.
+  string min_price_usd = 8;
+  string max_price_usd = 9;
 }
 
 message ListCardItemsResponse {
   repeated CardItem items = 1;
-  // Number of items in the whole collection, across all pages.
+  // Number of items matching the filters (the whole collection when there
+  // are none), across all pages.
   int32 total_count = 2;
   // Market value in USD ("12.34") of the whole collection, as in
   // Collection.total_value_usd.

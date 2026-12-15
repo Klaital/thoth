@@ -118,3 +118,21 @@ test("a fully owned card isn't marked, and no price shows without one", async ()
   expect(row.classList.contains("deck-row-short")).toBe(false);
   expect(row.textContent).not.toContain("$");
 });
+
+test("the deck can be searched by card name", async () => {
+  ownership = { cards: [], totalMissing: 0, totalCheckedOut: 0 };
+  renderDeck();
+  await screen.findByText("City of Brass");
+  const search = screen.getByRole("searchbox", { name: "Find in deck" });
+
+  fireEvent.change(search, { target: { value: "b" } }); // too short to apply
+  expect(screen.getByText("City of Brass")).toBeTruthy();
+  expect(screen.getByText(/at least 2 letters/)).toBeTruthy();
+
+  fireEvent.change(search, { target: { value: "BRASS" } });
+  expect(screen.getByText("City of Brass")).toBeTruthy();
+
+  fireEvent.change(search, { target: { value: "sol ring" } });
+  expect(screen.queryByText("City of Brass")).toBeNull();
+  expect(screen.getByText("No cards match.")).toBeTruthy();
+});

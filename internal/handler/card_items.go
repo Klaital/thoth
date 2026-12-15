@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
+	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -79,7 +81,11 @@ func (h *CardItemHandler) ListCardItems(ctx context.Context, req *thothv1.ListCa
 	if err := authorizeCollectionRead(ctx, c); err != nil {
 		return nil, err
 	}
-	rows, err := h.listCardItemRows(ctx, c.ID, req.PageSize, req.Page)
+	filter, err := cardItemFilterFromRequest(c.ID, req)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := h.listCardItemRows(ctx, c.ID, filter, req.PageSize, req.Page)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "failed to list card items")
 	}
@@ -96,7 +102,7 @@ func (h *CardItemHandler) ListCardItems(ctx context.Context, req *thothv1.ListCa
 
 	resp := &thothv1.ListCardItemsResponse{Items: out, TotalCount: int32(len(out))}
 	if req.PageSize > 0 {
-		n, err := h.queries.CountCardItemsByCollection(ctx, c.ID)
+		n, err := h.queries.CountCardItemsFiltered(ctx, db.CountCardItemsFilteredParams(filter))
 		if err != nil {
 			return nil, status.Error(codes.Internal, "failed to count card items")
 		}
@@ -113,21 +119,85 @@ func (h *CardItemHandler) ListCardItems(ctx context.Context, req *thothv1.ListCa
 // maxCardItemsPageSize caps ListCardItems' page_size.
 const maxCardItemsPageSize = 200
 
-// listCardItemRows returns one page of a collection's cards, or all of them
-// when pageSize is 0.
-func (h *CardItemHandler) listCardItemRows(ctx context.Context, collectionID uint64, pageSize, page int32) ([]db.ListCardItemsByCollectionRow, error) {
-	if pageSize <= 0 {
-		return h.queries.ListCardItemsByCollection(ctx, collectionID)
+// minCardNameQuery is the shortest name_query ListCardItems accepts.
+const minCardNameQuery = 2
+
+// cardItemFilter is ListCardItems' filters, as the count query takes them.
+type cardItemFilter db.CountCardItemsFilteredParams
+
+// cardItemFilterFromRequest validates ListCardItems' filters.
+func cardItemFilterFromRequest(collectionID uint64, req *thothv1.ListCardItemsRequest) (cardItemFilter, error) {
+	f := cardItemFilter{
+		CollectionID:    collectionID,
+		SetCode:         strings.ToLower(strings.TrimSpace(req.SetCode)),
+		CollectorNumber: strings.TrimSpace(req.CollectorNumber),
 	}
-	pageSize = min(pageSize, maxCardItemsPageSize)
+	name := strings.TrimSpace(req.NameQuery)
+	if name != "" && utf8.RuneCountInString(name) < minCardNameQuery {
+		return f, status.Errorf(codes.InvalidArgument, "name_query needs at least %d characters", minCardNameQuery)
+	}
+	f.NameQuery = likeEscaper.Replace(name)
+	if lang := strings.TrimSpace(req.Language); lang != "" {
+		var err error
+		if f.Language, err = normalizeLanguage(lang); err != nil {
+			return f, err
+		}
+	}
+	var err error
+	if f.MinPriceCents, err = parsePriceBound("min_price_usd", req.MinPriceUsd); err != nil {
+		return f, err
+	}
+	if f.MaxPriceCents, err = parsePriceBound("max_price_usd", req.MaxPriceUsd); err != nil {
+		return f, err
+	}
+	return f, nil
+}
+
+// parsePriceBound parses an optional dollar amount into cents.
+func parsePriceBound(field, s string) (sql.NullInt64, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return sql.NullInt64{}, nil
+	}
+	// The length cap keeps the cents well inside int64.
+	cents, ok := model.ParseUSDCents(s)
+	if !ok || len(s) > 12 {
+		return sql.NullInt64{}, status.Errorf(codes.InvalidArgument, "invalid %s %q", field, s)
+	}
+	return sql.NullInt64{Int64: cents, Valid: true}, nil
+}
+
+// filtered reports whether any filter is on.
+func (f cardItemFilter) filtered() bool {
+	return f.NameQuery != "" || f.SetCode != "" || f.CollectorNumber != "" || f.Language != "" ||
+		f.MinPriceCents.Valid || f.MaxPriceCents.Valid
+}
+
+// listCardItemRows returns one page of a collection's cards matching the
+// filter, or all of them when pageSize is 0.
+func (h *CardItemHandler) listCardItemRows(ctx context.Context, collectionID uint64, f cardItemFilter, pageSize, page int32) ([]db.ListCardItemsByCollectionRow, error) {
+	if pageSize <= 0 {
+		if !f.filtered() {
+			return h.queries.ListCardItemsByCollection(ctx, collectionID)
+		}
+		pageSize, page = math.MaxInt32, 1
+	} else {
+		pageSize = min(pageSize, maxCardItemsPageSize)
+	}
 	offset := int64(max(page, 1)-1) * int64(pageSize)
 	if offset > math.MaxInt32 {
 		return nil, nil // far past the last page
 	}
-	rows, err := h.queries.ListCardItemsByCollectionPaged(ctx, db.ListCardItemsByCollectionPagedParams{
-		CollectionID: collectionID,
-		Limit:        pageSize,
-		Offset:       int32(offset),
+	rows, err := h.queries.ListCardItemsFiltered(ctx, db.ListCardItemsFilteredParams{
+		CollectionID:    f.CollectionID,
+		NameQuery:       f.NameQuery,
+		SetCode:         f.SetCode,
+		CollectorNumber: f.CollectorNumber,
+		Language:        f.Language,
+		MinPriceCents:   f.MinPriceCents,
+		MaxPriceCents:   f.MaxPriceCents,
+		Limit:           pageSize,
+		Offset:          int32(offset),
 	})
 	if err != nil {
 		return nil, err
