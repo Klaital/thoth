@@ -36,10 +36,15 @@ type RawCard struct {
 
 // RawSet is the subset of fields from the Scryfall /sets API we persist locally.
 type RawSet struct {
-	Code        string `json:"code"`
-	Name        string `json:"name"`
-	ReleasedAt  string `json:"released_at"` // "YYYY-MM-DD" or ""
-	IconSVGURI  string `json:"icon_svg_uri"`
+	Code          string `json:"code"`
+	Name          string `json:"name"`
+	ReleasedAt    string `json:"released_at"` // "YYYY-MM-DD" or ""
+	SetType       string `json:"set_type"`
+	Digital       bool   `json:"digital"`
+	PrintedSize   *int32 `json:"printed_size"` // absent for sets without a numbered base set
+	CardCount     int32  `json:"card_count"`
+	ParentSetCode string `json:"parent_set_code"`
+	IconSVGURI    string `json:"icon_svg_uri"`
 }
 
 // SetsResponse is the top-level object returned by GET https://api.scryfall.com/sets.

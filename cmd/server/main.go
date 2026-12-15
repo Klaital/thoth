@@ -114,6 +114,7 @@ func main() {
 	thothv1.RegisterSealedItemServiceServer(grpcServer, handler.NewSealedItemHandler(queries, upcClient))
 	thothv1.RegisterBookDvdItemServiceServer(grpcServer, handler.NewBookDvdItemHandler(queries))
 	thothv1.RegisterScryfallServiceServer(grpcServer, handler.NewScryfallHandler(queries))
+	thothv1.RegisterSetServiceServer(grpcServer, handler.NewSetHandler(queries))
 	reflection.Register(grpcServer)
 
 	lis, err := net.Listen("tcp", *grpcAddr)
@@ -154,6 +155,9 @@ func main() {
 	}
 	if err := thothv1.RegisterScryfallServiceHandlerFromEndpoint(ctx, gwMux, *grpcAddr, dialOpts); err != nil {
 		log.Fatalf("registering scryfall gateway: %v", err)
+	}
+	if err := thothv1.RegisterSetServiceHandlerFromEndpoint(ctx, gwMux, *grpcAddr, dialOpts); err != nil {
+		log.Fatalf("registering set gateway: %v", err)
 	}
 
 	oauthHandlers := handler.NewOAuthHandlers(queries, jwtSvc, googleOAuth, *frontendURL)

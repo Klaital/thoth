@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package thoth.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "github.com/klaital/thoth/internal/gen/thoth/v1;thothv1";
+
+// A Magic set, as Scryfall describes it.
+message MtgSet {
+  string code = 1;
+  string name = 2;
+  // "YYYY-MM-DD", or empty when unknown.
+  string released_at = 3;
+  // Scryfall's set_type: expansion, core, masters, token, promo, ...
+  string set_type = 4;
+  // Only released on Arena, MTGO or other digital platforms.
+  bool digital = 5;
+  // Size of the numbered base set; 0 when Scryfall gives none.
+  int32 printed_size = 6;
+  // Distinct printings (collector numbers) we hold for the set.
+  int32 printing_total = 7;
+  string parent_set_code = 8;
+  string icon_svg_uri = 9;
+}
+
+// How much of one set the caller owns. A printing counts once whatever its
+// finish, language or number of copies.
+message SetCompletion {
+  string set_code = 1;
+  // Owned printings in the base set, and the base set's size.
+  int32 owned_base = 2;
+  int32 base_total = 3;
+  // Owned printings of any kind, and every printing in the set.
+  int32 owned_printings = 4;
+  int32 printing_total = 5;
+  // Total copies owned, counting every finish and language.
+  int32 owned_copies = 6;
+}
+
+message SetChecklistCard {
+  string scryfall_card_id = 1;
+  string name = 2;
+  string collector_number = 3;
+  string image_uri = 4;
+  string scryfall_uri = 5;
+  // Within the numbered base set (collector number <= printed_size).
+  bool in_base_set = 6;
+  int32 owned_quantity = 7;
+}
+
+message ListSetsRequest {}
+
+message ListSetsResponse {
+  repeated MtgSet sets = 1;
+}
+
+message ListSetCompletionRequest {
+  // Limit to one of the caller's collections; 0 means all of them.
+  int64 collection_id = 1;
+}
+
+message ListSetCompletionResponse {
+  // One entry per set in the catalog, owned or not.
+  repeated SetCompletion completions = 1;
+}
+
+message GetSetChecklistRequest {
+  string code = 1;
+  // Limit to one of the caller's collections; 0 means all of them.
+  int64 collection_id = 2;
+}
+
+message GetSetChecklistResponse {
+  MtgSet set = 1;
+  SetCompletion completion = 2;
+  // In collector-number order.
+  repeated SetChecklistCard cards = 3;
+}
+
+service SetService {
+  rpc ListSets(ListSetsRequest) returns (ListSetsResponse) {
+    option (google.api.http) = {
+      get: "/v1/sets"
+    };
+  }
+
+  rpc ListSetCompletion(ListSetCompletionRequest) returns (ListSetCompletionResponse) {
+    option (google.api.http) = {
+      get: "/v1/sets/completion"
+    };
+  }
+
+  rpc GetSetChecklist(GetSetChecklistRequest) returns (GetSetChecklistResponse) {
+    option (google.api.http) = {
+      get: "/v1/sets/{code}/checklist"
+    };
+  }
+}

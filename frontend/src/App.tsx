@@ -11,6 +11,8 @@ import NewDeckPage from "./pages/NewDeckPage";
 import DeckDetailPage from "./pages/DeckDetailPage";
 import DeckCheckoutPage from "./pages/DeckCheckoutPage";
 import DeckReturnPage from "./pages/DeckReturnPage";
+import SetsPage from "./pages/SetsPage";
+import SetChecklistPage from "./pages/SetChecklistPage";
 import { useAuth } from "./context/AuthContext";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -54,6 +56,22 @@ export default function App() {
         element={
           <RequireAuth>
             <AddItemPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/sets"
+        element={
+          <RequireAuth>
+            <SetsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/sets/:code"
+        element={
+          <RequireAuth>
+            <SetChecklistPage />
           </RequireAuth>
         }
       />

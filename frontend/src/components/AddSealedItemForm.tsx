@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { apiFetch } from "../api/auth";
+import { useSets } from "../api/sets";
 import {
   SealedItemType,
   SEALED_ITEM_TYPE_LABELS,
@@ -25,23 +26,12 @@ export default function AddSealedItemForm({ collectionId, onSuccess, onItemAdded
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
-  const [setCodes, setSetCodes] = useState<string[]>([]);
+  const sets = useSets();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [addedCount, setAddedCount] = useState(0);
 
   const upcRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    apiFetch("/v1/scryfall/set-codes")
-      .then(async (r) => {
-        if (r.ok) {
-          const data = await r.json();
-          setSetCodes(data.setCodes ?? []);
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   async function lookupUPC() {
     const code = upc.trim();
@@ -166,9 +156,9 @@ export default function AddSealedItemForm({ collectionId, onSuccess, onItemAdded
           maxLength={16}
           autoComplete="off"
         />
-        {setCodes.length > 0 && (
+        {sets.size > 0 && (
           <datalist id="set-codes-list">
-            {setCodes.map((sc) => <option key={sc} value={sc} />)}
+            {[...sets.values()].filter((s) => !s.digital).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
           </datalist>
         )}
         {upcSetName && (

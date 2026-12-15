@@ -47,15 +47,31 @@ func (s *Syncer) SyncSets(ctx context.Context) (int, error) {
 			}
 		}
 		if err := s.queries.UpsertScryfallSet(ctx, db.UpsertScryfallSetParams{
-			Code:       set.Code,
-			Name:       set.Name,
-			ReleasedAt: releasedAt,
-			IconSvgUri: sql.NullString{String: set.IconSVGURI, Valid: set.IconSVGURI != ""},
+			Code:          set.Code,
+			Name:          set.Name,
+			ReleasedAt:    releasedAt,
+			SetType:       nullString(set.SetType),
+			Digital:       set.Digital,
+			PrintedSize:   nullInt32(set.PrintedSize),
+			CardCount:     sql.NullInt32{Int32: set.CardCount, Valid: true},
+			ParentSetCode: nullString(set.ParentSetCode),
+			IconSvgUri:    nullString(set.IconSVGURI),
 		}); err != nil {
 			return 0, fmt.Errorf("upserting set %s: %w", set.Code, err)
 		}
 	}
 	return len(resp.Data), nil
+}
+
+func nullString(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
+}
+
+func nullInt32(n *int32) sql.NullInt32 {
+	if n == nil {
+		return sql.NullInt32{}
+	}
+	return sql.NullInt32{Int32: *n, Valid: true}
 }
 
 // Sync runs a full sync:
@@ -89,6 +105,10 @@ func (s *Syncer) Sync(ctx context.Context) (SyncStats, error) {
 	n, err := s.loadFromFile(ctx, CacheFilePath(s.cacheDir))
 	if err != nil {
 		return SyncStats{}, err
+	}
+	// Card loads can add printings to a set, so recount after every load.
+	if err := s.queries.RefreshSetPrintingTotals(ctx); err != nil {
+		return SyncStats{}, fmt.Errorf("refreshing set printing totals: %w", err)
 	}
 	return SyncStats{CardsProcessed: n, Downloaded: downloaded}, nil
 }

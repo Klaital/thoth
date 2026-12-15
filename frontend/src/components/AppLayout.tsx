@@ -17,6 +17,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="nav-links">
           <NavLink to="/collections">Collections</NavLink>
           <NavLink to="/decks">Decks</NavLink>
+          <NavLink to="/sets">Sets</NavLink>
         </div>
         <button className="btn-ghost" onClick={handleLogout}>Sign out</button>
       </nav>

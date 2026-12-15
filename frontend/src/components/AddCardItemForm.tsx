@@ -3,6 +3,7 @@ import { apiFetch } from "../api/auth";
 import { formatUsd, unitPriceUsd } from "../api/price";
 import { FoilTreatment, LANGUAGE_OPTIONS } from "../api/types";
 import CardImage from "./CardImage";
+import SetBadge from "./SetBadge";
 
 interface Props {
   collectionId: number;
@@ -241,7 +242,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded, onP
                     <span>
                       <strong>{card.name}</strong>
                       <span style={{ color: "var(--text-muted)", marginLeft: 8 }}>
-                        {card.setCode.toUpperCase()} #{card.collectorNumber}
+                        <SetBadge code={card.setCode} link={false} /> #{card.collectorNumber}
                       </span>
                     </span>
                   </button>
@@ -266,7 +267,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded, onP
             )}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{selected.name}</div>
-              <div style={{ color: "var(--text-muted)", fontSize: 13 }}>{selected.setCode.toUpperCase()} #{selected.collectorNumber}</div>
+              <div style={{ color: "var(--text-muted)", fontSize: 13 }}><SetBadge code={selected.setCode} link={false} showName /> #{selected.collectorNumber}</div>
             </div>
             <ScryfallLink card={selected} />
             <button type="button" className="btn-ghost btn-compact" onClick={() => setSelected(null)}>Change</button>

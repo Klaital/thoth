@@ -14,6 +14,7 @@ import EditableTitle from "../components/EditableTitle";
 import QuantityStepper from "../components/QuantityStepper";
 import { useAuth } from "../context/AuthContext";
 import CardImage from "../components/CardImage";
+import SetBadge from "../components/SetBadge";
 import { MIN_NAME_QUERY } from "../components/CardFilterBar";
 
 const DECK_BULK_PLACEHOLDER = `Commander
@@ -450,7 +451,7 @@ function DeckCardRow({ card, isOwner, ownership, rowOwnership, onQuantityChange,
         </span>
         {card.preferredSetCode && (
           <span className="item-meta">
-            Preferred: {card.preferredSetCode.toUpperCase()} #{card.preferredCollectorNumber}
+            Preferred: <SetBadge code={card.preferredSetCode} /> #{card.preferredCollectorNumber}
           </span>
         )}
         {ownership && describeLocations(ownership) && (

@@ -22,6 +22,7 @@ import CheckoutNote from "../components/CheckoutNote";
 import EditableTitle from "../components/EditableTitle";
 import { useAuth } from "../context/AuthContext";
 import CardImage from "../components/CardImage";
+import SetBadge from "../components/SetBadge";
 import CardFilterBar, { CardFilters, cardFilterQuery, cardFiltersFromParams, cardFiltersToParams } from "../components/CardFilterBar";
 
 // Card collections are paged by the server; other types are listed whole.
@@ -506,7 +507,7 @@ function CardRows({ items, isOwner, selected, onToggleSelect, onRemove, onQuanti
                 ) : item.cardName}
               </span>
               <span className="item-meta">
-                {item.setCode.toUpperCase()} #{item.collectorNumber} &middot; {FOIL_TREATMENT_LABELS[item.foilTreatment]}
+                <SetBadge code={item.setCode} /> #{item.collectorNumber} &middot; {FOIL_TREATMENT_LABELS[item.foilTreatment]}
                 {!isOwner && item.language && item.language !== "en" && <> &middot; {languageLabel(item.language)}</>}
               </span>
               <CheckoutNote checkouts={item.checkouts} />
@@ -558,7 +559,7 @@ function SealedItemList({ items, isOwner, selected, onToggleSelect, onRemove, on
               <span className="item-name">{displayName ?? typeLabel}</span>
               <span className="item-meta">
                 {typeLabel}
-                {item.setCode && displayName !== item.setCode.toUpperCase() && ` · ${item.setCode.toUpperCase()}`}
+                {item.setCode && <> &middot; <SetBadge code={item.setCode} showName /></>}
               </span>
               {item.notes && <span className="item-notes">{item.notes}</span>}
             </div>
