@@ -22,6 +22,7 @@ import CheckoutNote from "../components/CheckoutNote";
 import EditableTitle from "../components/EditableTitle";
 import { useAuth } from "../context/AuthContext";
 import CardImage from "../components/CardImage";
+import CardFilterBar, { CardFilters, cardFilterQuery, cardFiltersFromParams, cardFiltersToParams } from "../components/CardFilterBar";
 
 // Card collections are paged by the server; other types are listed whole.
 const PAGE_SIZE = 50;
@@ -41,6 +42,10 @@ export default function CollectionDetailPage() {
   const [moveTargets, setMoveTargets] = useState<Collection[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Math.max(1, Math.floor(Number(searchParams.get("page"))) || 1);
+  // Card collections only; filtered by the server, so paging still works.
+  const filters = cardFiltersFromParams(searchParams);
+  const filterQuery = cardFilterQuery(filters);
+  const filtering = filterQuery !== "";
   // Across all pages; from the server for card collections.
   const [totalCount, setTotalCount] = useState(0);
   const [totalValue, setTotalValue] = useState<number | null>(null);
@@ -60,15 +65,17 @@ export default function CollectionDetailPage() {
   useEffect(() => {
     if (!collection) return;
     fetchItems(collection).finally(() => setLoading(false));
-  }, [collection?.id, collection?.type, page]);
+  }, [collection?.id, collection?.type, page, filterQuery]);
 
   const userId = token ? parseUserId(token) : null;
   const isOwner = collection && userId !== null && String(userId) === collection.ownerId;
 
-  // Rows can disappear (e.g. merged by a language change), so only count
-  // selected ids that are still present.
+  // The selection outlives paging and filtering, so it can hold rows that
+  // aren't shown. Bulk actions apply to all of it; select all and invert
+  // only touch the rows shown.
   const allIds = ((items ?? []) as Array<{ id: string }>).map((i) => i.id);
-  const selectedIds = allIds.filter((i) => selected.has(i));
+  const selectedIds = [...selected];
+  const hiddenSelected = selectedIds.filter((i) => !allIds.includes(i)).length;
 
   // Other collections of the owner's that can hold this collection's items.
   useEffect(() => {
@@ -86,9 +93,8 @@ export default function CollectionDetailPage() {
     const endpoint = itemsEndpoint(col.type, id!);
     if (!endpoint) return;
     const paged = col.type === "COLLECTION_TYPE_MTG_CARDS";
-    const url = paged
-      ? `${endpoint}?${new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })}`
-      : endpoint;
+    const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) }).toString();
+    const url = paged ? `${endpoint}?${query}${filtering ? `&${filterQuery}` : ""}` : endpoint;
     const r = await apiFetch(url);
     if (!r.ok) return;
     const data = await r.json();
@@ -104,9 +110,16 @@ export default function CollectionDetailPage() {
     setTotalValue(paged ? parsePrice(data.totalValueUsd) : null);
   }
 
-  function goToPage(n: number, opts?: { replace?: boolean }) {
-    setSelected(new Set());
-    setSearchParams(n > 1 ? { page: String(n) } : {}, opts);
+  function goToPage(n: number, opts?: { replace?: boolean }, f: CardFilters = filters) {
+    const params = cardFiltersToParams(f);
+    if (n > 1) params.set("page", String(n));
+    setSearchParams(params, opts);
+  }
+
+  // A new filter starts from its first page. Replace, so typing doesn't
+  // pile up history entries.
+  function handleFiltersChange(f: CardFilters) {
+    goToPage(1, { replace: true }, f);
   }
 
   async function handleDeleteCollection() {
@@ -206,13 +219,28 @@ export default function CollectionDetailPage() {
       body: JSON.stringify({ quantity: item.quantity, notes: item.notes, language }),
     });
     setEditError(resp.ok ? null : await errorMessage(resp, "Failed to change the language."));
+    if (!resp.ok) return;
     // Changing to a language the collection already holds for this printing
-    // merges the rows, so refetch.
-    if (resp.ok) await fetchItems(collection);
+    // merges the rows: the selection follows the surviving row. Refetch, as
+    // the row may also stop matching the filters.
+    const mergedId: string | undefined = (await resp.json()).item?.id;
+    if (mergedId && mergedId !== itemId) {
+      setSelected((prev) => {
+        if (!prev.has(itemId)) return prev;
+        const next = new Set(prev);
+        next.delete(itemId);
+        next.add(mergedId);
+        return next;
+      });
+    }
+    await fetchItems(collection);
   }
 
   if (loading) return <AppLayout><p className="loading">Loading…</p></AppLayout>;
   if (error || !collection) return <AppLayout><p className="error-page">{error ?? "Collection not found."}</p></AppLayout>;
+
+  const isCards = collection.type === "COLLECTION_TYPE_MTG_CARDS";
+  const hasItems = items !== null && items.length > 0;
 
   return (
     <AppLayout>
@@ -241,7 +269,7 @@ export default function CollectionDetailPage() {
 
         <div className="page-header" style={{ marginBottom: 16 }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-            Items{items !== null ? ` (${totalCount})` : ""}
+            Items{items !== null ? ` (${totalCount}${filtering ? " matching" : ""})` : ""}
           </h2>
           {isOwner && (
             <Link to={`/collections/${id}/add`}>
@@ -250,19 +278,33 @@ export default function CollectionDetailPage() {
           )}
         </div>
 
-        {items === null || items.length === 0 ? (
+        {isCards && (hasItems || filtering) && (
+          <CardFilterBar value={filters} onChange={handleFiltersChange} />
+        )}
+
+        {!hasItems ? (
           <div className="empty-state" style={{ padding: "32px 0" }}>
-            <p>No items yet.{isOwner ? " Add one to get started." : ""}</p>
+            {filtering
+              ? <p>No cards match these filters.</p>
+              : <p>No items yet.{isOwner ? " Add one to get started." : ""}</p>}
           </div>
         ) : (
           <>
             {isOwner && (
               <SelectionToolbar
                 selectedCount={selectedIds.length}
-                selectAllLabel={totalPages > 1 ? "Select all on this page" : "Select all"}
+                hiddenCount={hiddenSelected}
+                selectAllLabel={totalPages > 1 ? "Select all on this page" : filtering ? "Select all shown" : "Select all"}
                 moveTargets={moveTargets}
-                onSelectAll={() => setSelected(new Set(allIds))}
-                onInvert={() => setSelected(new Set(allIds.filter((i) => !selected.has(i))))}
+                onSelectAll={() => setSelected((prev) => new Set([...prev, ...allIds]))}
+                onInvert={() => setSelected((prev) => {
+                  const next = new Set(prev);
+                  for (const i of allIds) {
+                    if (next.has(i)) next.delete(i);
+                    else next.add(i);
+                  }
+                  return next;
+                })}
                 onClear={() => setSelected(new Set())}
                 onMove={handleMoveSelected}
                 onDelete={handleDeleteSelected}
@@ -305,6 +347,8 @@ function Pager({ page, totalPages, onPage }: { page: number; totalPages: number;
 
 interface SelectionToolbarProps {
   selectedCount: number;
+  // Selected rows on other pages or hidden by the filters.
+  hiddenCount: number;
   selectAllLabel: string;
   moveTargets: Collection[];
   onSelectAll: () => void;
@@ -314,7 +358,7 @@ interface SelectionToolbarProps {
   onDelete: () => Promise<void>;
 }
 
-function SelectionToolbar({ selectedCount, selectAllLabel, moveTargets, onSelectAll, onInvert, onClear, onMove, onDelete }: SelectionToolbarProps) {
+function SelectionToolbar({ selectedCount, hiddenCount, selectAllLabel, moveTargets, onSelectAll, onInvert, onClear, onMove, onDelete }: SelectionToolbarProps) {
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -336,7 +380,9 @@ function SelectionToolbar({ selectedCount, selectAllLabel, moveTargets, onSelect
       <button className="btn-ghost" onClick={onSelectAll}>{selectAllLabel}</button>
       <button className="btn-ghost" onClick={onInvert}>Invert selection</button>
       <button className="btn-ghost" onClick={onClear} disabled={selectedCount === 0}>Clear selection</button>
-      <span className="selection-count">{selectedCount} selected</span>
+      <span className="selection-count">
+        {selectedCount} selected{hiddenCount > 0 && ` (${hiddenCount} not shown)`}
+      </span>
       {failed && <span className="selection-error">{failed}</span>}
       <div className="selection-actions">
         <select

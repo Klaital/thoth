@@ -735,6 +735,25 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   gap: 8px;
   margin-bottom: 12px;
 }
+.card-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.card-filter-bar .field { margin-bottom: 0; }
+.card-filter-bar .filter-name { flex: 2 1 180px; }
+.card-filter-bar .filter-set { flex: 1 1 120px; }
+.card-filter-bar .filter-lang { flex: 0 1 150px; }
+.card-filter-bar .filter-price { flex: 0 1 100px; }
+.card-filter-bar input[aria-invalid="true"] { border-color: var(--danger); }
+.filter-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
 .selection-count {
   font-size: 13px;
   color: var(--text-muted);

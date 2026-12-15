@@ -14,6 +14,7 @@ import EditableTitle from "../components/EditableTitle";
 import QuantityStepper from "../components/QuantityStepper";
 import { useAuth } from "../context/AuthContext";
 import CardImage from "../components/CardImage";
+import { MIN_NAME_QUERY } from "../components/CardFilterBar";
 
 const DECK_BULK_PLACEHOLDER = `Commander
 1 Atraxa, Praetors' Voice
@@ -35,6 +36,7 @@ export default function DeckDetailPage() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [ownership, setOwnership] = useState<DeckOwnership | null>(null);
   const [missingOnly, setMissingOnly] = useState(false);
+  const [nameFilter, setNameFilter] = useState("");
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const fetchDeck = useCallback(async () => {
@@ -113,7 +115,12 @@ export default function DeckDetailPage() {
   const totalMissing = ownership?.totalMissing ?? 0;
   const totalCheckedOut = ownership?.totalCheckedOut ?? 0;
   const byRow = ownership ? rowOwnership(cards, ownership) : new Map<string, RowOwnership>();
-  const shown = missingOnly ? cards.filter((c) => (byRow.get(c.id)?.missing ?? 0) > 0) : cards;
+  // Deck lists are loaded whole, so the name filter runs here.
+  const nameQuery = nameFilter.trim().toLowerCase();
+  const byName = nameQuery.length >= MIN_NAME_QUERY;
+  const shown = cards.filter((c) =>
+    (!missingOnly || (byRow.get(c.id)?.missing ?? 0) > 0) &&
+    (!byName || c.cardName.toLowerCase().includes(nameQuery)));
 
   return (
     <AppLayout>
@@ -172,8 +179,28 @@ export default function DeckDetailPage() {
 
         {isOwner && !bulkOpen && <AddDeckCardForm deckId={id!} onAdded={refresh} />}
 
-        {missingOnly && shown.length === 0 && cards.length > 0 && (
-          <div className="empty-state" style={{ padding: "32px 0" }}><p>Nothing missing.</p></div>
+        {cards.length > 0 && (
+          <div className="card-filter-bar" role="search">
+            <div className="field filter-name">
+              <label htmlFor="deck-filter-name">Find in deck</label>
+              <input
+                id="deck-filter-name"
+                type="search"
+                value={nameFilter}
+                onChange={(e) => setNameFilter(e.target.value)}
+                placeholder="Card name"
+                autoComplete="off"
+              />
+            </div>
+            {nameQuery.length > 0 && !byName && (
+              <p className="filter-hint" role="status">Type at least {MIN_NAME_QUERY} letters to search by name.</p>
+            )}
+          </div>
+        )}
+        {shown.length === 0 && cards.length > 0 && (
+          <div className="empty-state" style={{ padding: "32px 0" }}>
+            <p>{byName ? "No cards match." : "Nothing missing."}</p>
+          </div>
         )}
         {cards.length === 0 ? (
           <div className="empty-state" style={{ padding: "32px 0" }}>
