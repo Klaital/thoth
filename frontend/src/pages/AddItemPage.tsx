@@ -60,6 +60,14 @@ function sortedNewestFirst(items: AnyItem[]): AnyItem[] {
   return [...items].sort((a, b) => Number(BigInt(b.id) - BigInt(a.id)));
 }
 
+// Items added to on this page come first, latest first, so adding a dupe
+// brings its existing row to the top; the rest keep their newest-first order.
+function addedToFirst(items: AnyItem[], addedIds: string[]): AnyItem[] {
+  const rank = new Map(addedIds.map((id, i) => [id, i]));
+  const added = items.filter((i) => rank.has(i.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+  return [...added, ...items.filter((i) => !rank.has(i.id))];
+}
+
 // Whether a recent item is the same printing as the card being added, and the
 // same finish once one has been chosen.
 function isSamePrinting(item: AnyItem | undefined, printing: Printing | null): boolean {
@@ -139,6 +147,8 @@ export default function AddItemPage() {
   // The printing and finish being added in the single-card form; recent rows
   // of the same printing are highlighted so dupes can be shelved together.
   const [addingPrinting, setAddingPrinting] = useState<Printing | null>(null);
+  // Ids of items added to on this page, latest first.
+  const [addedIds, setAddedIds] = useState<string[]>([]);
 
   useEffect(() => {
     apiFetch(`/v1/collections/${id}`)
@@ -165,7 +175,8 @@ export default function AddItemPage() {
     navigate(`/collections/${id}`);
   }
 
-  function onItemAdded() {
+  function onItemAdded(itemId?: string) {
+    if (itemId) setAddedIds((prev) => [itemId, ...prev.filter((i) => i !== itemId)]);
     setAddCount((c) => c + 1);
   }
 
@@ -185,7 +196,7 @@ export default function AddItemPage() {
 
   // Items from the latest bulk import are already listed via bulkEntries.
   const bulkItemIds = new Set(bulkEntries.flatMap((e) => (e.item ? [(e.item as AnyItem).id] : [])));
-  const olderItems = recentItems.filter((i) => !bulkItemIds.has(i.id)).slice(0, RECENT_LIMIT);
+  const olderItems = addedToFirst(recentItems, addedIds).filter((i) => !bulkItemIds.has(i.id)).slice(0, RECENT_LIMIT);
 
   function dupeClass(item: AnyItem | undefined): string {
     return collection!.type === "COLLECTION_TYPE_MTG_CARDS" && isSamePrinting(item, addingPrinting) ? " dupe" : "";

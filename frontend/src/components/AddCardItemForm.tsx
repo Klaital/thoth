@@ -7,7 +7,9 @@ import CardImage from "./CardImage";
 interface Props {
   collectionId: number;
   onDone: () => void;
-  onItemAdded?: () => void;
+  // Given the id of the item the card went into: a new one, or the existing
+  // item of the same printing whose quantity went up.
+  onItemAdded?: (itemId?: string) => void;
   // Told the printing under the mouse in the search results (any finish), or
   // the printing and finish being added once a card is picked; null when there
   // is neither (no card picked, "Change", after adding, or unmounted).
@@ -46,7 +48,7 @@ function ScryfallLink({ card }: { card: ScryfallCard }) {
       href={scryfallPrintingUrl(card)}
       target="_blank"
       rel="noopener noreferrer"
-      className="btn-ghost scryfall-link"
+      className="btn-ghost btn-compact scryfall-link"
       aria-label={`View ${card.name} (${card.setCode.toUpperCase()} #${card.collectorNumber}) on Scryfall`}
       title="View this printing on Scryfall"
     >
@@ -157,6 +159,8 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded, onP
         setError("Failed to add card.");
         return;
       }
+      const data = await resp.json().catch(() => ({}));
+      const addedId: string | undefined = data?.item?.id;
       // Stay on the page; reset to search but keep set code and language, and show confirmation.
       const addedName = selected.name;
       setSelected(null);
@@ -167,7 +171,7 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded, onP
       setQuantity(1);
       setNotes("");
       setLastAdded(addedName);
-      onItemAdded?.();
+      onItemAdded?.(addedId);
     } finally {
       setSubmitting(false);
     }
@@ -260,12 +264,12 @@ export default function AddCardItemForm({ collectionId, onDone, onItemAdded, onP
             {selected.imageUri && (
               <CardImage src={selected.imageUri} alt={selected.name} style={{ width: 44, borderRadius: 4 }} />
             )}
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600 }}>{selected.name}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{selected.name}</div>
               <div style={{ color: "var(--text-muted)", fontSize: 13 }}>{selected.setCode.toUpperCase()} #{selected.collectorNumber}</div>
             </div>
             <ScryfallLink card={selected} />
-            <button type="button" className="btn-ghost" onClick={() => setSelected(null)} style={{ fontSize: 12 }}>Change</button>
+            <button type="button" className="btn-ghost btn-compact" onClick={() => setSelected(null)}>Change</button>
           </div>
 
           <div className="field">

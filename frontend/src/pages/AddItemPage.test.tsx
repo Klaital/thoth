@@ -30,6 +30,10 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   if (url === "/v1/collections/5") {
     return Response.json({ collection: { id: "5", ownerId: "1", name: "Binder", type: "COLLECTION_TYPE_MTG_CARDS" } });
   }
+  if (url === "/v1/collections/5/cards" && init?.method === "POST") {
+    // Shock is already in the collection: the server adds to its item.
+    return Response.json({ item: cardItem("11", "Shock", 2, "FOIL_TREATMENT_NONFOIL", { usd: null }) });
+  }
   if (url === "/v1/collections/5/cards") {
     return Response.json({ items: [
       cardItem("10", "Lightning Bolt", 3, "FOIL_TREATMENT_FOIL", { usd: "1.50", usd_foil: "4.25" }),
@@ -185,4 +189,19 @@ test("hovering a search result highlights that printing in any finish", async ()
   await screen.findByRole("button", { name: "Add to collection" });
   expect(recentRow("Shock").classList.contains("dupe")).toBe(true);
   expect(highlighted()).toBe(1);
+});
+
+test("adding a dupe moves its existing row to the top", async () => {
+  searchCards = [shockPrinting];
+  await renderPage();
+  const recentNames = () =>
+    Array.from(document.querySelectorAll(".recent-list > li")).map((li) => li.textContent!.split(" · ")[0]);
+  expect(recentNames()).toEqual(["Opt", "Shock", "Lightning Bolt"]);
+
+  fireEvent.change(screen.getByLabelText("Card name"), { target: { value: "shock" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add to collection" }));
+
+  await screen.findByText(/Shock added/);
+  await waitFor(() => expect(recentNames()).toEqual(["Shock", "Opt", "Lightning Bolt"]));
 });
