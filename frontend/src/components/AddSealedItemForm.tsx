@@ -9,7 +9,8 @@ import {
 interface Props {
   collectionId: number;
   onSuccess: () => void;
-  onItemAdded?: () => void;
+  // Given the id of the item added to, new or existing.
+  onItemAdded?: (itemId?: string) => void;
 }
 
 export default function AddSealedItemForm({ collectionId, onSuccess, onItemAdded }: Props) {
@@ -96,7 +97,8 @@ export default function AddSealedItemForm({ collectionId, onSuccess, onItemAdded
         setError("Failed to add sealed item.");
         return;
       }
-      onItemAdded?.();
+      const data = await resp.json().catch(() => ({}));
+      onItemAdded?.(data?.item?.id);
       setName("");
       setSetCode("");
       setQuantity(1);

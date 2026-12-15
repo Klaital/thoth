@@ -227,6 +227,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   font-size: 13px;
 }
 .btn-ghost:hover { color: var(--text); border-color: var(--text-muted); }
+/* Small secondary actions beside a card name, leaving the name the room. */
+.btn-ghost.btn-compact {
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
 
 .page {
   max-width: 900px;
